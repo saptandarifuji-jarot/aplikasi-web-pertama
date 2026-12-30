@@ -1,0 +1,1655 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>POS-Sheet — Aplikasi Kasir Terintegrasi Google Sheets</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Wix+Madefor+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <style id="dynamic-print-page-style"></style>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js" defer></script>
+</head>
+<body>
+  <div id="app-shell" class="app-shell" hidden>
+
+    <!-- Desktop / Tablet Top Bar -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="topbar-left">
+          <div class="brand-lockup">
+            <span id="desktop-brand-icon" class="brand-icon" aria-hidden="true">
+              <span class="material-symbols-outlined">point_of_sale</span>
+            </span>
+            <div class="brand-text">
+              <span id="store-name-header" class="brand-title">Kopi Nusantara</span>
+              <span class="brand-subtitle">Aplikasi Kasir</span>
+            </div>
+          </div>
+
+          <nav class="desktop-nav" aria-label="Navigasi Utama">
+            <button type="button" class="nav-pill is-active" data-view="kasir" aria-current="page">
+              <span class="material-symbols-outlined icon-filled" aria-hidden="true">point_of_sale</span>
+              <span>Kasir</span>
+            </button>
+            <button type="button" class="nav-pill" data-view="pesanan">
+              <span class="material-symbols-outlined" aria-hidden="true">notifications_active</span>
+              <span>Pesanan</span>
+              <span id="online-badge-desktop" class="nav-badge tabular-nums" hidden>0</span>
+            </button>
+            <button type="button" class="nav-pill" data-view="riwayat">
+              <span class="material-symbols-outlined" aria-hidden="true">history</span>
+              <span>Riwayat</span>
+            </button>
+            <button type="button" class="nav-pill" data-view="produk">
+              <span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>
+              <span>Produk</span>
+            </button>
+            <button type="button" class="nav-pill" data-view="pengaturan">
+              <span class="material-symbols-outlined" aria-hidden="true">settings</span>
+              <span>Pengaturan</span>
+            </button>
+          </nav>
+        </div>
+
+        <div class="topbar-right">
+          <div id="sync-badge-desktop" class="status-pill is-synced" title="Status koneksi Google Sheets">
+            <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+            <span id="sync-text-desktop" class="tabular-nums">Mode Demo</span>
+          </div>
+          <button type="button" id="cashier-pill-btn" class="cashier-pill" title="Klik untuk ganti kasir atau keluar">
+            <span class="material-symbols-outlined" aria-hidden="true">person</span>
+            <span id="cashier-name-desktop">Kasir</span>
+            <span class="material-symbols-outlined cashier-logout-icon" aria-hidden="true">logout</span>
+          </button>
+          <button type="button" id="quick-open-drawer-btn" class="btn-outline-pill" title="Buka laci kasir (Cash Drawer Kick)">
+            <span class="material-symbols-outlined" aria-hidden="true">savings</span>
+            <span>Buka Laci</span>
+          </button>
+          <button type="button" id="refresh-btn-desktop" class="btn-outline-pill">
+            <span class="material-symbols-outlined" aria-hidden="true">refresh</span>
+            <span>Refresh</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Mobile Compact Header (Visible on < 768px) -->
+    <header class="mobile-header">
+      <div class="mobile-header-top">
+        <div class="brand-lockup">
+          <span id="mobile-brand-icon" class="brand-icon brand-icon-sm" aria-hidden="true">
+            <span class="material-symbols-outlined">point_of_sale</span>
+          </span>
+          <div>
+            <h1 id="mobile-store-name" class="brand-title">Kopi Nusantara</h1>
+            <p id="mobile-status-subtitle" class="mobile-subtitle tabular-nums">Mode Demo • Kasir</p>
+          </div>
+        </div>
+        <div class="mobile-header-actions">
+          <button type="button" id="mobile-open-drawer-btn" class="icon-btn-outline" aria-label="Buka Laci Kasir" title="Buka Laci Kasir">
+            <span class="material-symbols-outlined" aria-hidden="true">savings</span>
+          </button>
+          <button type="button" id="mobile-cashier-btn" class="icon-btn-outline" aria-label="Ganti Kasir / Keluar" title="Ganti Kasir / Keluar">
+            <span class="material-symbols-outlined" aria-hidden="true">person</span>
+          </button>
+          <button type="button" id="refresh-btn-mobile" class="icon-btn-outline" aria-label="Sinkronkan Google Sheets" title="Refresh Data">
+            <span class="material-symbols-outlined" aria-hidden="true">refresh</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mobile Search & Chips (shown only on Kasir view on mobile) -->
+      <div id="mobile-kasir-controls" class="mobile-kasir-controls">
+        <div class="search-row-with-scan">
+          <label class="search-field search-field-sm">
+            <span class="sr-only">Cari produk atau scan barcode</span>
+            <span class="material-symbols-outlined search-icon" aria-hidden="true">search</span>
+            <input id="search-input-mobile" type="search" placeholder="Cari atau scan barcode / SKU..." autocomplete="off">
+          </label>
+          <button type="button" id="mobile-cam-scan-btn" class="icon-btn-outline" aria-label="Scan barcode dengan kamera" title="Scan Barcode Kamera">
+            <span class="material-symbols-outlined" aria-hidden="true">qr_code_scanner</span>
+          </button>
+        </div>
+        <div id="category-chips-mobile" class="category-chips-scroll" role="tablist" aria-label="Kategori Produk"></div>
+      </div>
+    </header>
+
+    <!-- MAIN CONTENT VIEWS -->
+    <main class="main-container">
+
+      <!-- VIEW 1: KASIR -->
+      <section id="view-kasir" class="view-section is-active" aria-label="Kasir">
+        <div class="kasir-layout">
+          <!-- Left: Catalog -->
+          <div class="catalog-column">
+            <!-- Desktop/Tablet Search & Category Box -->
+            <div class="filter-card desktop-only-filter">
+              <div class="search-row-with-scan">
+                <label class="search-field">
+                  <span class="sr-only">Cari produk atau scan barcode</span>
+                  <span class="material-symbols-outlined search-icon" aria-hidden="true">search</span>
+                  <input id="search-input-desktop" type="search" placeholder="Cari nama produk atau tembak barcode / SKU..." autocomplete="off">
+                </label>
+                <button type="button" id="desktop-cam-scan-btn" class="btn-outline-pill shrink-0" title="Scan barcode via kamera webcam">
+                  <span class="material-symbols-outlined" aria-hidden="true">qr_code_scanner</span>
+                  <span>Scan Kamera</span>
+                </button>
+              </div>
+              <div class="filter-bottom-row">
+                <div id="category-chips-desktop" class="category-chips-wrap" role="tablist" aria-label="Kategori Produk"></div>
+                <div class="scanner-mini-bar">
+                  <span id="scanner-status-pill" class="scanner-pill" title="Scanner USB / Bluetooth Keyboard selalu aktif di halaman Kasir">
+                    <span class="material-symbols-outlined" aria-hidden="true">barcode_scanner</span>
+                    <span id="scanner-status-text">Scanner Siap</span>
+                  </span>
+                  <button type="button" id="beep-toggle-btn" class="icon-btn-mini" title="Aktif/nonaktifkan suara beep scan" aria-label="Toggle suara beep">
+                    <span class="material-symbols-outlined" aria-hidden="true">volume_up</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Product Grid -->
+            <div id="product-grid" class="product-grid" aria-live="polite"></div>
+          </div>
+
+          <!-- Right: Sticky Cart & Payment Panel (Desktop & Tablet) -->
+          <aside class="cart-panel" aria-label="Keranjang dan Pembayaran">
+            <header class="cart-panel-header">
+              <div class="cart-title-group">
+                <h2 class="cart-title">Keranjang</h2>
+                <span id="desktop-cart-count" class="count-badge tabular-nums">0 item</span>
+              </div>
+              <button type="button" id="desktop-clear-cart" class="btn-text-danger">
+                <span class="material-symbols-outlined" aria-hidden="true">delete_outline</span>
+                <span>Kosongkan</span>
+              </button>
+            </header>
+
+            <div id="desktop-cart-items" class="cart-items-list"></div>
+
+            <!-- Voucher Redeem Row -->
+            <div class="voucher-box">
+              <div class="voucher-apply-row">
+                <input id="desktop-voucher-input" type="text" placeholder="Kode voucher (mis. VCR-...)" class="text-input voucher-input tabular-nums" autocomplete="off">
+                <button type="button" id="desktop-apply-voucher-btn" class="btn-outline-pill">Pakai</button>
+              </div>
+              <div id="desktop-applied-voucher-bar" class="voucher-applied-pill" hidden></div>
+            </div>
+
+            <!-- Discount Control (Nominal / Persen) -->
+            <div class="discount-row">
+              <div class="discount-label-group">
+                <label for="desktop-discount-input" class="field-label-muted">Diskon</label>
+                <div class="discount-mode-toggle" role="group" aria-label="Tipe diskon">
+                  <button type="button" class="disc-mode-btn is-active" data-disc-mode="nominal">Rp</button>
+                  <button type="button" class="disc-mode-btn" data-disc-mode="percent">%</button>
+                </div>
+              </div>
+              <input id="desktop-discount-input" type="number" min="0" step="500" value="0" class="number-input tabular-nums" aria-label="Nilai diskon">
+            </div>
+
+            <!-- Totals Summary -->
+            <div class="totals-box">
+              <div class="total-line">
+                <span class="total-label">Subtotal</span>
+                <span id="desktop-subtotal-val" class="total-value tabular-nums">Rp 0</span>
+              </div>
+              <div id="desktop-promo-savings-row" class="total-line" hidden>
+                <span class="total-label">Hemat Promo Menu</span>
+                <span id="desktop-promo-savings-val" class="total-value is-discount tabular-nums">-Rp 0</span>
+              </div>
+              <div class="total-line">
+                <span class="total-label">Diskon / Voucher</span>
+                <span id="desktop-discount-val" class="total-value is-discount tabular-nums">-Rp 0</span>
+              </div>
+              <div class="total-line is-grand">
+                <span class="grand-label">Total Tagihan</span>
+                <span id="desktop-total-val" class="grand-value tabular-nums">Rp 0</span>
+              </div>
+            </div>
+
+            <!-- Payment Methods -->
+            <div class="payment-method-block">
+              <span class="field-label">Metode Pembayaran</span>
+              <div class="method-grid" role="radiogroup" aria-label="Metode Pembayaran">
+                <button type="button" class="pay-method-btn is-active" data-method="Tunai">
+                  <span class="material-symbols-outlined" aria-hidden="true">payments</span>
+                  <span>Tunai</span>
+                </button>
+                <button type="button" class="pay-method-btn" data-method="QRIS">
+                  <span class="material-symbols-outlined" aria-hidden="true">qr_code_2</span>
+                  <span>QRIS</span>
+                </button>
+                <button type="button" class="pay-method-btn" data-method="Transfer">
+                  <span class="material-symbols-outlined" aria-hidden="true">account_balance</span>
+                  <span>Transfer</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Cash Received & Quick Cash -->
+            <div id="desktop-cash-section" class="cash-section">
+              <div class="cash-input-row">
+                <label for="desktop-cash-input" class="field-label-muted">Uang Diterima</label>
+                <input id="desktop-cash-input" type="number" min="0" step="1000" value="0" class="number-input tabular-nums">
+              </div>
+              <div class="quick-cash-grid">
+                <button type="button" class="quick-cash-btn is-exact" data-quick-cash="exact">Uang Pas</button>
+                <button type="button" class="quick-cash-btn tabular-nums" data-quick-cash="50000">50 rb</button>
+                <button type="button" class="quick-cash-btn tabular-nums" data-quick-cash="100000">100 rb</button>
+                <button type="button" class="quick-cash-btn tabular-nums" data-quick-cash="150000">150 rb</button>
+              </div>
+              <div class="change-row">
+                <span class="total-label">Kembalian</span>
+                <span id="desktop-change-val" class="change-value tabular-nums">Rp 0</span>
+              </div>
+            </div>
+
+            <!-- QRIS Display Box (Shown for QRIS) -->
+            <div id="desktop-qris-section" class="digital-pay-box" hidden>
+              <div id="desktop-qris-preview" class="qris-mini-preview"></div>
+              <div class="digital-pay-actions">
+                <span class="field-label-muted">Tunjukkan ke pelanggan untuk scan QRIS</span>
+                <button type="button" id="desktop-zoom-qris-btn" class="btn-outline-pill">
+                  <span class="material-symbols-outlined" aria-hidden="true">zoom_in</span>
+                  <span>Perbesar QRIS</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Transfer Bank Info Box (Shown for Transfer) -->
+            <div id="desktop-transfer-section" class="digital-pay-box" hidden>
+              <div id="desktop-transfer-info" class="transfer-info-body"></div>
+            </div>
+
+            <!-- Pay Button -->
+            <button id="desktop-pay-btn" type="button" class="btn-pay-primary" disabled>
+              <span class="material-symbols-outlined btn-pay-icon" aria-hidden="true">receipt_long</span>
+              <span id="desktop-pay-label" class="tabular-nums">Keranjang Kosong</span>
+            </button>
+          </aside>
+        </div>
+      </section>
+
+      <!-- VIEW 2: PESANAN ONLINE & QR MENU MEJA -->
+      <section id="view-pesanan" class="view-section" aria-label="Pesanan Online & QR Menu" hidden>
+        <div class="pesanan-stack">
+          <!-- Ringtone & Polling Control Bar -->
+          <div id="ringtone-banner" class="ringtone-bar">
+            <div class="ringtone-bar-left">
+              <span class="ringtone-icon-box" aria-hidden="true">
+                <span class="material-symbols-outlined">notifications_active</span>
+              </span>
+              <div>
+                <h2 class="ringtone-title">Pesanan Online &amp; Katalog QR</h2>
+                <p id="ringtone-status-text" class="ringtone-sub">Nada dering aktif saat ada pesanan masuk dari HP/tablet pelanggan.</p>
+              </div>
+            </div>
+            <div class="ringtone-bar-actions">
+              <button type="button" id="stop-ringtone-btn" class="btn-danger-outline-pill" hidden>
+                <span class="material-symbols-outlined" aria-hidden="true">notifications_off</span>
+                <span>Matikan Dering</span>
+              </button>
+              <button type="button" id="test-ringtone-btn" class="btn-outline-pill">
+                <span class="material-symbols-outlined" aria-hidden="true">music_note</span>
+                <span>Tes Nada Pesanan</span>
+              </button>
+              <button type="button" id="ringtone-toggle-btn" class="btn-outline-pill">
+                <span class="material-symbols-outlined" aria-hidden="true">volume_up</span>
+                <span id="ringtone-toggle-label">Dering: Aktif</span>
+              </button>
+              <button type="button" id="refresh-orders-btn" class="btn-primary-pill">
+                <span class="material-symbols-outlined" aria-hidden="true">sync</span>
+                <span>Cek Pesanan</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="pesanan-layout">
+            <!-- Left: Incoming Online Orders Queue -->
+            <div class="orders-column">
+              <div class="section-header-row">
+                <h3 class="section-title" style="font-size:20px;">Antrean Pesanan Online</h3>
+                <div id="online-order-filters" class="tx-filter-chips" role="tablist" aria-label="Filter Status Pesanan">
+                  <button type="button" class="filter-chip is-active" data-order-filter="Aktif">Aktif</button>
+                  <button type="button" class="filter-chip" data-order-filter="Semua">Semua</button>
+                  <button type="button" class="filter-chip" data-order-filter="Selesai">Selesai</button>
+                </div>
+              </div>
+              <div id="online-orders-list" class="orders-list" aria-live="polite"></div>
+            </div>
+
+            <!-- Right: QR Code Menu Generator for Customer HP / Tablet -->
+            <aside class="qr-card" aria-label="QR Code Katalog Pelanggan">
+              <header class="settings-card-header">
+                <span class="material-symbols-outlined settings-icon" aria-hidden="true">qr_code_2</span>
+                <div>
+                  <h3 class="settings-title">Barcode / QR Katalog Pelanggan</h3>
+                  <p class="settings-subtitle">Pelanggan scan pakai kamera HP/tablet untuk memesan produk atau layanan.</p>
+                </div>
+              </header>
+
+              <div class="form-group">
+                <label for="qr-table-input" class="field-label">Label Lokasi / Meja / Loket</label>
+                <input id="qr-table-input" type="text" value="Order-01" placeholder="Mis. Meja-01, Loket-Print, atau Katalog" class="text-input">
+              </div>
+
+              <div class="form-group">
+                <label for="qr-base-url-input" class="field-label">Alamat Web Katalog (URL)</label>
+                <input id="qr-base-url-input" type="url" placeholder="https://..." class="text-input">
+                <p id="qr-url-hint" class="field-hint">Saat masih di <code>localhost</code>, ganti <code>localhost</code> dengan IP Wi-Fi PC atau URL hosting agar bisa discan dari HP.</p>
+              </div>
+
+              <div class="qr-preview-stage">
+                <div id="qr-code-box" class="qr-code-box"></div>
+                <p id="qr-table-caption" class="qr-table-caption tabular-nums">KODE: Order-01</p>
+                <p id="qr-link-preview" class="qr-link-preview"></p>
+              </div>
+
+              <div class="settings-btn-row">
+                <button type="button" id="download-qr-btn" class="btn-outline-pill">
+                  <span class="material-symbols-outlined" aria-hidden="true">download</span>
+                  <span>Download QR</span>
+                </button>
+                <button type="button" id="print-qr-btn" class="btn-outline-pill">
+                  <span class="material-symbols-outlined" aria-hidden="true">print</span>
+                  <span>Cetak QR</span>
+                </button>
+                <button type="button" id="open-customer-preview-btn" class="btn-primary-pill" style="width:100%;">
+                  <span class="material-symbols-outlined" aria-hidden="true">smartphone</span>
+                  <span>Buka Simulasi Order HP (Tab Baru)</span>
+                </button>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: RIWAYAT HARI INI -->
+      <section id="view-riwayat" class="view-section" aria-label="Riwayat Transaksi Hari Ini" hidden>
+        <div class="riwayat-stack">
+          <!-- Revenue Summary Cards -->
+          <div class="kpi-grid">
+            <article class="kpi-card is-primary">
+              <header class="kpi-header">
+                <span class="kpi-label">Omzet Hari Ini</span>
+                <span class="kpi-badge tabular-nums">
+                  <span class="material-symbols-outlined" aria-hidden="true">sync</span>
+                  <span id="kpi-tx-count">0 Transaksi</span>
+                </span>
+              </header>
+              <p id="kpi-omzet" class="kpi-figure tabular-nums">Rp 0</p>
+              <footer class="kpi-footer tabular-nums">
+                <span id="kpi-tunai">Tunai: Rp 0</span>
+                <span id="kpi-qris">QRIS: Rp 0</span>
+              </footer>
+            </article>
+
+            <article class="kpi-card">
+              <span class="kpi-label-muted">Rata-rata Transaksi</span>
+              <p id="kpi-avg" class="kpi-figure tabular-nums">Rp 0</p>
+              <span id="kpi-avg-sub" class="kpi-sub-accent">Belum ada transaksi hari ini</span>
+            </article>
+
+            <article class="kpi-card">
+              <span class="kpi-label-muted">Total Item Terjual</span>
+              <p id="kpi-items-sold" class="kpi-figure tabular-nums">0 pcs</p>
+              <span id="kpi-top-product" class="kpi-sub-muted">Terlaris: -</span>
+            </article>
+          </div>
+
+          <!-- Transaction List Header + Filter -->
+          <div class="section-header-row">
+            <h2 class="section-title">Riwayat Transaksi Hari Ini</h2>
+            <div id="tx-filter-chips" class="tx-filter-chips" role="tablist" aria-label="Filter Metode Pembayaran">
+              <button type="button" class="filter-chip is-active" data-tx-filter="Semua">Semua</button>
+              <button type="button" class="filter-chip" data-tx-filter="Tunai">Tunai</button>
+              <button type="button" class="filter-chip" data-tx-filter="QRIS">QRIS</button>
+              <button type="button" class="filter-chip" data-tx-filter="Transfer">Transfer</button>
+            </div>
+          </div>
+
+          <div id="tx-list" class="tx-list" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: PRODUK -->
+      <section id="view-produk" class="view-section" aria-label="Daftar Produk" hidden>
+        <div class="produk-stack">
+          <div class="section-header-row">
+            <div>
+              <h2 class="section-title">Daftar Produk Aktif</h2>
+              <p class="section-subtitle">Kelola menu, harga, stok, dan foto menu. Tersinkron dengan tab <code>Produk</code> Google Sheets.</p>
+            </div>
+            <div class="produk-actions-row">
+              <label class="search-field search-field-inline">
+                <span class="sr-only">Cari produk di inventori</span>
+                <span class="material-symbols-outlined search-icon" aria-hidden="true">search</span>
+                <input id="produk-search-input" type="search" placeholder="Cari produk atau ID..." autocomplete="off">
+              </label>
+              <button type="button" id="add-product-btn" class="btn-primary-pill">
+                <span class="material-symbols-outlined" aria-hidden="true">add</span>
+                <span>Tambah Menu</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="table-card">
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Foto</th>
+                    <th>ID / SKU</th>
+                    <th>Nama Produk</th>
+                    <th>Kategori</th>
+                    <th class="text-right">Harga Modal</th>
+                    <th class="text-right">Harga Jual</th>
+                    <th>Promo / EXP</th>
+                    <th class="text-right">Stok</th>
+                    <th>Status Stok</th>
+                    <th>Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="produk-table-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: PENGATURAN -->
+      <section id="view-pengaturan" class="view-section" aria-label="Pengaturan Toko & Koneksi" hidden>
+        <div class="settings-grid">
+          <article class="settings-card">
+            <header class="settings-card-header">
+              <span class="material-symbols-outlined settings-icon" aria-hidden="true">cloud_sync</span>
+              <div>
+                <h2 class="settings-title">Koneksi Google Apps Script</h2>
+                <p class="settings-subtitle">Hubungkan frontend POS-Sheet dengan Web App URL dari <code>Code.gs</code> Anda.</p>
+              </div>
+            </header>
+
+            <form id="gas-settings-form" class="settings-form">
+              <div class="form-group">
+                <label for="gas-url-input" class="field-label">Web App URL (doGet &amp; doPost)</label>
+                <input id="gas-url-input" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="text-input">
+                <p class="field-hint">Kosongkan atau gunakan Mode Demo untuk mencoba tanpa Google Sheets. Endpoint dipanggil dengan <code>?action=getInitialData</code> dan POST <code>Content-Type: text/plain;charset=utf-8</code>.</p>
+              </div>
+
+              <div class="settings-btn-row">
+                <button type="submit" id="save-gas-btn" class="btn-primary-pill">
+                  <span class="material-symbols-outlined" aria-hidden="true">save</span>
+                  <span>Simpan &amp; Sinkronkan</span>
+                </button>
+                <button type="button" id="demo-mode-btn" class="btn-outline-pill">
+                  <span class="material-symbols-outlined" aria-hidden="true">science</span>
+                  <span>Gunakan Mode Demo</span>
+                </button>
+              </div>
+            </form>
+          </article>
+
+          <article class="settings-card">
+            <header class="settings-card-header">
+              <span class="material-symbols-outlined settings-icon" aria-hidden="true">storefront</span>
+              <div>
+                <h2 class="settings-title">Profil Toko &amp; Sesi Admin Kasir</h2>
+                <p class="settings-subtitle">Ubah nama toko, alamat, dan nomor HP pada tab <code>Pengaturan</code>.</p>
+              </div>
+            </header>
+
+            <form id="store-settings-form" class="settings-form">
+              <div class="photo-upload-box">
+                <div id="setting-logo-preview" class="photo-preview-box">
+                  <span class="material-symbols-outlined" aria-hidden="true">storefront</span>
+                </div>
+                <div class="photo-upload-controls">
+                  <span class="field-label">Logo Toko / Usaha</span>
+                  <div class="photo-btn-row">
+                    <label for="setting-logo-file" class="btn-outline-pill" style="cursor:pointer;">
+                      <span class="material-symbols-outlined" aria-hidden="true">upload</span>
+                      <span>Ubah Logo (PNG)</span>
+                    </label>
+                    <input id="setting-logo-file" type="file" accept=".png,image/png,image/webp,image/jpeg,image/svg+xml" hidden>
+                    <button type="button" id="clear-store-logo-btn" class="btn-text-danger">Default</button>
+                  </div>
+                  <input id="setting-logo-input" type="text" placeholder="Atau tempel URL gambar logo PNG/JPG (https://...)" class="text-input">
+                  <p class="field-hint">Mendukung file <strong>PNG</strong> (latar transparan), JPG, dan WebP. Ukuran logo otomatis mengikuti besar teks Nama Toko.</p>
+                </div>
+              </div>
+
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label for="setting-store-name-input" class="field-label">Nama Toko</label>
+                  <input id="setting-store-name-input" type="text" required placeholder="Mis. Kopi Nusantara" class="text-input">
+                </div>
+                <div class="form-group">
+                  <label for="setting-store-anim-select" class="field-label">Animasi Nama Toko</label>
+                  <select id="setting-store-anim-select" class="text-input">
+                    <option value="store_shimmer">Kilau Zamrud Berjalan (Shimmer)</option>
+                    <option value="store_gold_lux">Kilau Emas Mewah (Royal Gold)</option>
+                    <option value="store_glow_pulse">Cahaya Neon Toko (Glow)</option>
+                    <option value="store_float">Mengambang Elegan (Float)</option>
+                    <option value="store_letter_expand">Spasi Huruf Bernapas (Luxury)</option>
+                    <option value="store_3d_tilt">Miring 3D Halus (3D Tilt)</option>
+                    <option value="store_rubber">Kenyal Memantul (Rubber Pop)</option>
+                    <option value="store_heartbeat">Detak Irama Brand (Heartbeat)</option>
+                    <option value="store_underline_sweep">Garis Bawah Kilau Berjalan</option>
+                    <option value="store_flip_reveal">Putar 3D Vertikal (Flip Reveal)</option>
+                    <option value="store_wave">Gelombang Halus (Brand Wave)</option>
+                    <option value="store_bounce">Pantul Ringan (Bounce)</option>
+                    <option value="store_rainbow">Gradien Pelangi Brand</option>
+                    <option value="store_slide_badge">Lencana Sorot Bergeser</option>
+                    <option value="store_glitch">Kedip Digital Modern</option>
+                    <option value="store_none">Statis (Tanpa Animasi)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <span class="field-label-muted">Preview Logo &amp; Animasi Nama Toko</span>
+                <div id="setting-store-anim-preview" class="store-anim-preview-box">
+                  <span id="preview-store-logo" class="brand-icon" aria-hidden="true">
+                    <span class="material-symbols-outlined">storefront</span>
+                  </span>
+                  <span id="preview-store-name-text" class="brand-title store-brand-anim store-anim-store_shimmer">Kopi Nusantara</span>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="setting-store-address-input" class="field-label">Alamat Toko</label>
+                <input id="setting-store-address-input" type="text" placeholder="Mis. Jl. Sudirman No. 18" class="text-input">
+              </div>
+
+              <div class="form-group">
+                <label for="setting-store-phone-input" class="field-label">No. HP / WhatsApp</label>
+                <input id="setting-store-phone-input" type="tel" placeholder="081234567890" class="text-input tabular-nums">
+              </div>
+
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label for="setting-menu-title-input" class="field-label">Judul Tampilan Menu (Tengah)</label>
+                  <input id="setting-menu-title-input" type="text" placeholder="Mis. Selamat Datang! Pilih Menu Favorit Anda" class="text-input">
+                </div>
+                <div class="form-group">
+                  <label for="setting-menu-anim-select" class="field-label">Animasi Judul Menu</label>
+                  <select id="setting-menu-anim-select" class="text-input">
+                    <option value="float">Mengambang &amp; Kilau Halus</option>
+                    <option value="marquee">Teks Berjalan (Running Text)</option>
+                    <option value="marquee_bounce">Bolak-Balik Kiri-Kanan (Ping-Pong)</option>
+                    <option value="wave">Gelombang Kanan-Kiri (Wave)</option>
+                    <option value="pulse">Denyut Fokus (Pulse)</option>
+                    <option value="bounce">Memantul Ceria (Bounce)</option>
+                    <option value="swing">Ayunan Papan Menu (Swing)</option>
+                    <option value="zoom_pop">Zoom Masuk-Keluar (Pop)</option>
+                    <option value="typewriter">Efek Ketik Bertahap (Typewriter)</option>
+                    <option value="neon_glow">Sorot Neon &amp; Bingkai Berkilau</option>
+                    <option value="rainbow">Pelangi Warna Berjalan (Rainbow)</option>
+                    <option value="slide_up">Muncul dari Bawah (Slide Up)</option>
+                    <option value="gold_royal">Emas Kerajaan Berkilau (Royal Gold)</option>
+                    <option value="expand_spacing">Huruf Melebar Elegan (Expand)</option>
+                    <option value="flip_3d">Putar 3D Halus (Flip 3D)</option>
+                    <option value="glitch_flash">Kilat Digital Modern (Flash)</option>
+                    <option value="sparkle_zoom">Sorot Bintang &amp; Zoom</option>
+                    <option value="none">Statis (Tanpa Animasi)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="setting-menu-subtitle-input" class="field-label">Subjudul / Teks Info Promo Menu (Opsional)</label>
+                <input id="setting-menu-subtitle-input" type="text" placeholder="Mis. Promo Spesial Hari Ini • Pesan Cepat &amp; Praktis" class="text-input">
+              </div>
+
+              <div class="form-group">
+                <span class="field-label-muted">Preview Animasi Judul Menu Pelanggan</span>
+                <div id="setting-menu-anim-preview" class="cust-title-center cust-title-preview-box anim-float">
+                  <div class="cust-title-track">
+                    <div id="preview-menu-title" class="cust-menu-title">Selamat Datang! Pilih Menu Favorit Anda</div>
+                  </div>
+                  <p id="preview-menu-subtitle" class="cust-menu-subtitle">Promo Spesial Hari Ini • Pesan Cepat &amp; Praktis</p>
+                </div>
+              </div>
+
+              <div class="font-size-panel">
+                <div class="store-session-bar" style="padding:0;background:transparent;">
+                  <span class="field-label">Ukuran Font Tampilan Menu HP / Pelanggan</span>
+                  <button type="button" id="reset-menu-font-btn" class="btn-outline-pill" style="padding:4px 12px;font-size:12px;">Reset Standar</button>
+                </div>
+                <div class="font-slider-grid">
+                  <div class="form-group">
+                    <div class="pin-label-row">
+                      <label for="setting-store-size-range" class="field-label-muted">Nama Toko</label>
+                      <span id="setting-store-size-val" class="pin-status-badge tabular-nums">20 px</span>
+                    </div>
+                    <input id="setting-store-size-range" type="range" min="15" max="32" step="1" value="20" class="volume-slider">
+                  </div>
+                  <div class="form-group">
+                    <div class="pin-label-row">
+                      <label for="setting-menu-title-size-range" class="field-label-muted">Judul Menu Tengah</label>
+                      <span id="setting-menu-title-size-val" class="pin-status-badge tabular-nums">22 px</span>
+                    </div>
+                    <input id="setting-menu-title-size-range" type="range" min="15" max="36" step="1" value="22" class="volume-slider">
+                  </div>
+                  <div class="form-group">
+                    <div class="pin-label-row">
+                      <label for="setting-menu-subtitle-size-range" class="field-label-muted">Subjudul Promo</label>
+                      <span id="setting-menu-subtitle-size-val" class="pin-status-badge tabular-nums">13 px</span>
+                    </div>
+                    <input id="setting-menu-subtitle-size-range" type="range" min="11" max="20" step="1" value="13" class="volume-slider">
+                  </div>
+                  <div class="form-group">
+                    <div class="pin-label-row">
+                      <label for="setting-product-font-size-range" class="field-label-muted">Nama &amp; Harga Produk</label>
+                      <span id="setting-product-font-size-val" class="pin-status-badge tabular-nums">16 px</span>
+                    </div>
+                    <input id="setting-product-font-size-range" type="range" min="13" max="24" step="1" value="16" class="volume-slider">
+                  </div>
+                </div>
+              </div>
+
+              <div class="store-session-bar">
+                <span class="field-label-muted">Admin / Kasir Aktif: <strong id="setting-active-cashier">-</strong></span>
+                <span id="setting-store-pin-status" class="pin-status-badge tabular-nums">PIN Aktif</span>
+              </div>
+
+              <div class="settings-btn-row">
+                <button type="submit" id="save-store-btn" class="btn-primary-pill">
+                  <span class="material-symbols-outlined btn-save-store-icon" aria-hidden="true">save</span>
+                  <span id="save-store-label">Simpan Profil Toko</span>
+                </button>
+                <button type="button" id="logout-btn-settings" class="btn-danger-outline-pill">
+                  <span class="material-symbols-outlined" aria-hidden="true">logout</span>
+                  <span>Kunci Layar / Keluar</span>
+                </button>
+              </div>
+            </form>
+          </article>
+
+          <article class="settings-card settings-card-full">
+            <header class="settings-card-header">
+              <span class="material-symbols-outlined settings-icon" aria-hidden="true">lock_reset</span>
+              <div>
+                <h2 class="settings-title">Keamanan &amp; Ubah PIN Admin Kasir</h2>
+                <p class="settings-subtitle">Hanya Admin Kasir dengan PIN yang dapat mengakses kasir, produk, riwayat, dan pengaturan. Pelanggan hanya dapat membuka katalog QR.</p>
+              </div>
+            </header>
+
+            <form id="pin-change-form" class="settings-form">
+              <div class="kpi-grid">
+                <div class="form-group">
+                  <label for="setting-old-pin-input" class="field-label">PIN Saat Ini</label>
+                  <input id="setting-old-pin-input" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="current-password" required placeholder="Masukkan PIN lama" class="text-input tabular-nums">
+                </div>
+                <div class="form-group">
+                  <label for="setting-store-pin-input" class="field-label">PIN Baru (Min. 4 Angka)</label>
+                  <input id="setting-store-pin-input" type="password" inputmode="numeric" pattern="[0-9]{4,}" minlength="4" autocomplete="new-password" required placeholder="Minimal 4 digit angka" class="text-input tabular-nums">
+                </div>
+                <div class="form-group">
+                  <label for="setting-confirm-pin-input" class="field-label">Konfirmasi PIN Baru</label>
+                  <input id="setting-confirm-pin-input" type="password" inputmode="numeric" pattern="[0-9]{4,}" minlength="4" autocomplete="new-password" required placeholder="Ulangi PIN baru" class="text-input tabular-nums">
+                </div>
+              </div>
+              <div class="settings-btn-row">
+                <button type="submit" id="save-pin-btn" class="btn-primary-pill">
+                  <span class="material-symbols-outlined btn-save-pin-icon" aria-hidden="true">key</span>
+                  <span id="save-pin-label">Ubah PIN Kasir</span>
+                </button>
+              </div>
+            </form>
+          </article>
+
+          <article class="settings-card settings-card-full">
+            <header class="settings-card-header">
+              <span class="material-symbols-outlined settings-icon" aria-hidden="true">volume_up</span>
+              <div>
+                <h2 class="settings-title">Pengaturan Volume &amp; Pilihan Nada Dering</h2>
+                <p class="settings-subtitle">Atur tingkat kekerasan suara (Boost hingga 200%) serta pilih nada bawaan atau unggah file audio (MP3/WAV) sendiri.</p>
+              </div>
+            </header>
+
+            <div class="form-group">
+              <div class="pin-label-row">
+                <label for="sound-volume-range" class="field-label">Volume Utama Kasir &amp; Pesanan</label>
+                <span id="sound-volume-label" class="pin-status-badge tabular-nums">180%</span>
+              </div>
+              <input id="sound-volume-range" type="range" min="30" max="200" step="10" value="180" class="volume-slider">
+            </div>
+
+            <div class="barcode-settings-grid">
+              <div class="sound-picker-box">
+                <label for="order-ringtone-select" class="field-label">Nada Dering Pesanan Online Masuk</label>
+                <select id="order-ringtone-select" class="text-input">
+                  <option value="bell_loud">Lonceng Toko Nyaring (Default)</option>
+                  <option value="siren_cashier">Alarm Kasir Cepat</option>
+                  <option value="dingdong">Ding-Dong Resepsionis</option>
+                  <option value="melody_upbeat">Melodi Ceria</option>
+                  <option value="custom">Audio Sendiri (MP3 / WAV)</option>
+                </select>
+                <div class="settings-btn-row">
+                  <button type="button" id="settings-test-order-sound" class="btn-outline-pill">
+                    <span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>
+                    <span>Tes Nada Pesanan</span>
+                  </button>
+                  <label for="order-ringtone-file" class="btn-outline-pill" style="cursor:pointer;">
+                    <span class="material-symbols-outlined" aria-hidden="true">upload_file</span>
+                    <span>Upload Audio</span>
+                  </label>
+                  <input id="order-ringtone-file" type="file" accept="audio/*" hidden>
+                </div>
+                <p id="order-custom-sound-name" class="field-hint">Menggunakan nada bawaan.</p>
+              </div>
+
+              <div class="sound-picker-box">
+                <label for="pay-sound-select" class="field-label">Nada Transaksi / Pembayaran Berhasil</label>
+                <select id="pay-sound-select" class="text-input">
+                  <option value="kaching">Mesin Kasir (Ka-Ching!)</option>
+                  <option value="chime_bright">Chime Konfirmasi Nyaring</option>
+                  <option value="bell_ting">Ting Lonceng Tunggal</option>
+                  <option value="fanfare">Nada Sukses Meriah</option>
+                  <option value="custom">Audio Sendiri (MP3 / WAV)</option>
+                </select>
+                <div class="settings-btn-row">
+                  <button type="button" id="settings-test-pay-sound" class="btn-outline-pill">
+                    <span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>
+                    <span>Tes Nada Bayar</span>
+                  </button>
+                  <label for="pay-sound-file" class="btn-outline-pill" style="cursor:pointer;">
+                    <span class="material-symbols-outlined" aria-hidden="true">upload_file</span>
+                    <span>Upload Audio</span>
+                  </label>
+                  <input id="pay-sound-file" type="file" accept="audio/*" hidden>
+                </div>
+                <p id="pay-custom-sound-name" class="field-hint">Menggunakan nada bawaan.</p>
+              </div>
+            </div>
+          </article>
+
+          <article class="settings-card settings-card-full">
+            <header class="settings-card-header">
+              <span class="material-symbols-outlined settings-icon" aria-hidden="true">barcode_scanner</span>
+              <div>
+                <h2 class="settings-title">Koneksi Mesin Barcode (USB / Bluetooth / Serial)</h2>
+                <p class="settings-subtitle">Scanner USB/Bluetooth mode Keyboard langsung bekerja otomatis di halaman Kasir. Untuk scanner mode Serial/COM, hubungkan lewat tombol di bawah.</p>
+              </div>
+            </header>
+
+            <div class="barcode-settings-grid">
+              <div class="barcode-mode-box">
+                <div class="store-session-bar">
+                  <span class="field-label">Status Scanner</span>
+                  <span id="settings-scanner-badge" class="pin-status-badge">USB/BT HID Otomatis Aktif</span>
+                </div>
+
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="serial-baud-select" class="field-label">Baud Rate (Mode Serial / COM)</label>
+                    <select id="serial-baud-select" class="text-input">
+                      <option value="9600" selected>9600 bps (Standar)</option>
+                      <option value="19200">19200 bps</option>
+                      <option value="38400">38400 bps</option>
+                      <option value="115200">115200 bps</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <span class="field-label">Suara Beep Scan</span>
+                    <button type="button" id="settings-beep-toggle" class="btn-outline-pill" style="height:40px;justify-content:flex-start;">
+                      <span class="material-symbols-outlined" aria-hidden="true">volume_up</span>
+                      <span id="settings-beep-label">Suara Beep: Aktif</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="settings-btn-row">
+                  <button type="button" id="connect-serial-btn" class="btn-primary-pill">
+                    <span class="material-symbols-outlined" aria-hidden="true">usb</span>
+                    <span>Hubungkan Port Serial (COM)</span>
+                  </button>
+                  <button type="button" id="disconnect-serial-btn" class="btn-outline-pill" hidden>
+                    <span class="material-symbols-outlined" aria-hidden="true">link_off</span>
+                    <span>Putuskan Serial</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="barcode-test-box">
+                <div class="form-group">
+                  <label for="barcode-test-input" class="field-label">Uji Tembak Barcode Scanner</label>
+                  <input id="barcode-test-input" type="text" placeholder="Klik di sini lalu tembak barcode..." autocomplete="off" class="text-input tabular-nums">
+                </div>
+                <div id="barcode-test-result" class="barcode-test-result tabular-nums">
+                  Belum ada hasil scan. Pastikan kolom <code>id_produk</code> di tab <strong>Produk</strong> berisi kode barcode/SKU yang sesuai.
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <article class="settings-card settings-card-full">
+            <header class="settings-card-header">
+              <span class="material-symbols-outlined settings-icon" aria-hidden="true">confirmation_number</span>
+              <div>
+                <h2 class="settings-title">Pengaturan Voucher Pembelian Berikutnya &amp; Masa EXP</h2>
+                <p class="settings-subtitle">Atur voucher diskon otomatis yang tercetak di resi (lengkap dengan foto produk &amp; kode unik) untuk dipakai pada pembelian berikutnya.</p>
+              </div>
+            </header>
+
+            <form id="voucher-settings-form" class="barcode-settings-grid">
+              <div class="barcode-mode-box">
+                <label class="drawer-check-label">
+                  <input id="voucher-enabled-check" type="checkbox">
+                  <span>Aktifkan Cetak Voucher Otomatis di Resi Pembayaran</span>
+                </label>
+
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="voucher-discount-type" class="field-label">Tipe Diskon Voucher</label>
+                    <select id="voucher-discount-type" class="text-input">
+                      <option value="nominal">Potongan Nominal (Rp)</option>
+                      <option value="percent">Potongan Persen (%)</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="voucher-discount-value" class="field-label">Nilai Diskon Voucher</label>
+                    <input id="voucher-discount-value" type="number" min="0" step="100" value="5000" class="text-input tabular-nums">
+                  </div>
+                </div>
+
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="voucher-min-spend-input" class="field-label">Min. Belanja Dapat Voucher (Rp)</label>
+                    <input id="voucher-min-spend-input" type="number" min="0" step="1000" value="0" class="text-input tabular-nums">
+                  </div>
+                  <div class="form-group">
+                    <label for="voucher-featured-product-select" class="field-label">Foto Produk Default di Voucher</label>
+                    <select id="voucher-featured-product-select" class="text-input">
+                      <option value="">Otomatis dari produk ber-voucher di keranjang</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <div class="barcode-test-box">
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="voucher-exp-mode" class="field-label">Aturan Masa Berlaku (EXP)</label>
+                    <select id="voucher-exp-mode" class="text-input">
+                      <option value="days">Berlaku X Hari dari Transaksi</option>
+                      <option value="date">Tanggal Kedaluwarsa Tetap</option>
+                    </select>
+                  </div>
+                  <div id="voucher-exp-days-wrap" class="form-group">
+                    <label for="voucher-exp-days-input" class="field-label">Jangka Waktu (Hari)</label>
+                    <input id="voucher-exp-days-input" type="number" min="1" step="1" value="7" class="text-input tabular-nums">
+                  </div>
+                  <div id="voucher-exp-date-wrap" class="form-group" hidden>
+                    <label for="voucher-exp-date-input" class="field-label">Berlaku s/d Tanggal</label>
+                    <input id="voucher-exp-date-input" type="date" class="text-input tabular-nums">
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label for="voucher-note-input" class="field-label">Keterangan / Syarat Voucher di Resi</label>
+                  <input id="voucher-note-input" type="text" placeholder="Mis. Tunjukkan resi ini untuk diskon pembelian berikutnya" class="text-input">
+                </div>
+
+                <div class="settings-btn-row">
+                  <button type="submit" id="save-voucher-settings-btn" class="btn-primary-pill">
+                    <span class="material-symbols-outlined btn-save-voucher-icon" aria-hidden="true">save</span>
+                    <span id="save-voucher-settings-label">Simpan Pengaturan Voucher</span>
+                  </button>
+                </div>
+              </div>
+            </form>
+          </article>
+
+          <article class="settings-card settings-card-full">
+            <header class="settings-card-header">
+              <span class="material-symbols-outlined settings-icon" aria-hidden="true">qr_code_2</span>
+              <div>
+                <h2 class="settings-title">Pembayaran Digital (Barcode QRIS &amp; Nomor Rekening)</h2>
+                <p class="settings-subtitle">Upload gambar barcode QRIS / tempel kode string QRIS (<code>000201...</code>) dan isi nomor rekening bank agar langsung tampil saat kasir memilih metode <strong>QRIS</strong> atau <strong>Transfer</strong>.</p>
+              </div>
+            </header>
+
+            <form id="payment-info-form" class="barcode-settings-grid">
+              <div class="barcode-mode-box">
+                <div class="photo-upload-box">
+                  <div id="qris-settings-preview" class="photo-preview-box qris-preview-sq">
+                    <span class="material-symbols-outlined" aria-hidden="true">qr_code_2</span>
+                  </div>
+                  <div class="photo-upload-controls">
+                    <span class="field-label">Barcode QRIS Toko</span>
+                    <div class="photo-btn-row">
+                      <label for="qris-image-file" class="btn-outline-pill" style="cursor:pointer;">
+                        <span class="material-symbols-outlined" aria-hidden="true">upload</span>
+                        <span>Upload Gambar QRIS</span>
+                      </label>
+                      <input id="qris-image-file" type="file" accept="image/*" hidden>
+                      <button type="button" id="clear-qris-btn" class="btn-text-danger">Hapus</button>
+                    </div>
+                    <input id="qris-image-input" type="text" placeholder="Atau tempel URL gambar / string QRIS (000201...)" class="text-input">
+                  </div>
+                </div>
+              </div>
+
+              <div class="barcode-test-box">
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="bank-name-input" class="field-label">Nama Bank / E-Wallet</label>
+                    <input id="bank-name-input" type="text" placeholder="Mis. BCA, BRI, Mandiri, BNI, DANA" class="text-input">
+                  </div>
+                  <div class="form-group">
+                    <label for="bank-account-input" class="field-label">Nomor Rekening</label>
+                    <input id="bank-account-input" type="text" inputmode="numeric" placeholder="Mis. 1234567890" class="text-input tabular-nums">
+                  </div>
+                </div>
+
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="bank-holder-input" class="field-label">Atas Nama Pemilik Rekening</label>
+                    <input id="bank-holder-input" type="text" placeholder="Mis. Jarot Saiko / PT ..." class="text-input">
+                  </div>
+                  <div class="form-group">
+                    <label for="bank-extra-input" class="field-label">Rekening / E-Wallet Lainnya (Opsional)</label>
+                    <input id="bank-extra-input" type="text" placeholder="Mis. BRI 0987654321 a.n. Jarot" class="text-input">
+                  </div>
+                </div>
+
+                <div class="settings-btn-row">
+                  <button type="submit" id="save-payment-info-btn" class="btn-primary-pill">
+                    <span class="material-symbols-outlined btn-save-pay-icon" aria-hidden="true">save</span>
+                    <span id="save-payment-info-label">Simpan QRIS &amp; Rekening</span>
+                  </button>
+                </div>
+              </div>
+            </form>
+          </article>
+
+          <article class="settings-card settings-card-full">
+            <header class="settings-card-header">
+              <span class="material-symbols-outlined settings-icon" aria-hidden="true">savings</span>
+              <div>
+                <h2 class="settings-title">Laci Kasir Modern &amp; Printer Thermal (RJ11 / USB / Serial / Bluetooth)</h2>
+                <p class="settings-subtitle">Mendukung laci kasir RJ11 lewat printer thermal ESC/POS (Epson, Xprinter, Eppos, Iware, Kassen), USB Trigger, Serial COM, maupun driver printer Windows.</p>
+              </div>
+            </header>
+
+            <div class="barcode-settings-grid">
+              <div class="barcode-mode-box">
+                <div class="store-session-bar">
+                  <span class="field-label">Status Koneksi Laci</span>
+                  <span id="drawer-conn-badge" class="pin-status-badge">Mode Driver Printer OS</span>
+                </div>
+
+                <div class="settings-btn-row">
+                  <button type="button" id="connect-drawer-usb-btn" class="btn-primary-pill">
+                    <span class="material-symbols-outlined" aria-hidden="true">usb</span>
+                    <span>USB (WebUSB)</span>
+                  </button>
+                  <button type="button" id="connect-drawer-serial-btn" class="btn-outline-pill">
+                    <span class="material-symbols-outlined" aria-hidden="true">cable</span>
+                    <span>Serial / COM</span>
+                  </button>
+                  <button type="button" id="connect-drawer-ble-btn" class="btn-outline-pill">
+                    <span class="material-symbols-outlined" aria-hidden="true">bluetooth</span>
+                    <span>Bluetooth BLE</span>
+                  </button>
+                  <button type="button" id="disconnect-drawer-btn" class="btn-danger-outline-pill" hidden>
+                    <span class="material-symbols-outlined" aria-hidden="true">link_off</span>
+                    <span>Putuskan</span>
+                  </button>
+                </div>
+
+                <div class="settings-btn-row">
+                  <button type="button" id="test-open-drawer-btn" class="btn-whatsapp-pill">
+                    <span class="material-symbols-outlined" aria-hidden="true">lock_open</span>
+                    <span>Tes Buka Laci Sekarang</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="barcode-test-box">
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="drawer-pin-select" class="field-label">Pin Pulse RJ11 (ESC/POS)</label>
+                    <select id="drawer-pin-select" class="text-input">
+                      <option value="both" selected>Pin 2 + Pin 5 (Universal)</option>
+                      <option value="pin2">Pin 2 (Epson / Xprinter / Iware)</option>
+                      <option value="pin5">Pin 5 (Alternatif)</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="drawer-auto-mode" class="field-label">Buka Laci Otomatis</label>
+                    <select id="drawer-auto-mode" class="text-input">
+                      <option value="cash" selected>Saat Bayar Tunai Berhasil</option>
+                      <option value="all">Semua Metode Bayar</option>
+                      <option value="manual">Manual Saja</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="settings-paper-size-select" class="field-label">Ukuran Kertas Cetak Struk</label>
+                    <select id="settings-paper-size-select" class="text-input">
+                      <option value="auto" selected>Otomatis (Ikuti Setting Printer)</option>
+                      <option value="58mm">Thermal 58mm</option>
+                      <option value="80mm">Thermal 80mm</option>
+                      <option value="B5">Kertas B5</option>
+                      <option value="A5">Kertas A5</option>
+                      <option value="A4">Kertas A4</option>
+                      <option value="letter">Kertas Letter</option>
+                      <option value="legal">Kertas F4 / Legal</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="drawer-serial-baud" class="field-label">Baud Rate (Untuk Mode Serial)</label>
+                    <select id="drawer-serial-baud" class="text-input">
+                      <option value="9600" selected>9600 bps (Standar)</option>
+                      <option value="19200">19200 bps</option>
+                      <option value="38400">38400 bps</option>
+                      <option value="115200">115200 bps</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label class="drawer-check-label">
+                    <input id="drawer-direct-print-check" type="checkbox">
+                    <span>Cetak Struk ESC/POS Langsung (via USB/Serial/BLE)</span>
+                  </label>
+                </div>
+
+                <p class="field-hint">Jika printer memakai driver Windows (mis. POS-58), aktifkan opsi <em>Open Cash Drawer Before/After Printing</em> pada Printer Preferences Windows, lalu tekan <strong>Cetak Struk</strong>.</p>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <!-- Mobile Floating Cart Bar (Visible on < 768px in Kasir view) -->
+    <div id="mobile-floating-bar-wrap" class="mobile-floating-bar-wrap">
+      <button type="button" id="mobile-floating-cart-btn" class="mobile-floating-bar">
+        <div class="floating-bar-left">
+          <span class="floating-bag-badge" aria-hidden="true">
+            <span class="material-symbols-outlined">shopping_bag</span>
+          </span>
+          <div class="floating-bar-text">
+            <span id="mobile-float-count" class="floating-count tabular-nums">0 item di keranjang</span>
+            <span id="mobile-float-total" class="floating-total tabular-nums">Rp 0</span>
+          </div>
+        </div>
+        <span class="floating-cta">
+          <span>Bayar</span>
+          <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+        </span>
+      </button>
+    </div>
+
+    <!-- Mobile Bottom Navigation Bar (Visible on < 768px) -->
+    <nav class="mobile-bottom-nav" aria-label="Navigasi Bawah">
+      <button type="button" class="bottom-nav-item is-active" data-view="kasir" aria-current="page">
+        <span class="material-symbols-outlined icon-filled" aria-hidden="true">point_of_sale</span>
+        <span>Kasir</span>
+      </button>
+      <button type="button" class="bottom-nav-item" data-view="pesanan">
+        <span class="bottom-nav-icon-wrap">
+          <span class="material-symbols-outlined" aria-hidden="true">notifications_active</span>
+          <span id="online-badge-mobile" class="bottom-nav-badge tabular-nums" hidden>0</span>
+        </span>
+        <span>Pesanan</span>
+      </button>
+      <button type="button" class="bottom-nav-item" data-view="riwayat">
+        <span class="material-symbols-outlined" aria-hidden="true">history</span>
+        <span>Riwayat</span>
+      </button>
+      <button type="button" class="bottom-nav-item" data-view="produk">
+        <span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>
+        <span>Produk</span>
+      </button>
+      <button type="button" class="bottom-nav-item" data-view="pengaturan">
+        <span class="material-symbols-outlined" aria-hidden="true">settings</span>
+        <span>Pengaturan</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Mobile Cart Drawer (<dialog> bottom sheet, synced with desktop cart) -->
+  <dialog id="mobile-cart-drawer" class="drawer-dialog" aria-labelledby="drawer-title">
+    <div class="drawer-sheet">
+      <header class="drawer-header">
+        <div class="cart-title-group">
+          <h2 id="drawer-title" class="cart-title">Keranjang &amp; Bayar</h2>
+          <span id="mobile-drawer-count" class="count-badge tabular-nums">0 item</span>
+        </div>
+        <div class="drawer-header-actions">
+          <button type="button" id="mobile-clear-cart" class="btn-text-danger">
+            <span class="material-symbols-outlined" aria-hidden="true">delete_outline</span>
+            <span>Kosongkan</span>
+          </button>
+          <button type="button" id="close-drawer-btn" class="icon-close-btn" aria-label="Tutup keranjang">
+            <span class="material-symbols-outlined" aria-hidden="true">close</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="drawer-body">
+        <div id="mobile-cart-items" class="cart-items-list"></div>
+
+        <!-- Voucher Redeem Row Mobile -->
+        <div class="voucher-box">
+          <div class="voucher-apply-row">
+            <input id="mobile-voucher-input" type="text" placeholder="Kode voucher (mis. VCR-...)" class="text-input voucher-input tabular-nums" autocomplete="off">
+            <button type="button" id="mobile-apply-voucher-btn" class="btn-outline-pill">Pakai</button>
+          </div>
+          <div id="mobile-applied-voucher-bar" class="voucher-applied-pill" hidden></div>
+        </div>
+
+        <!-- Discount -->
+        <div class="discount-row">
+          <div class="discount-label-group">
+            <label for="mobile-discount-input" class="field-label-muted">Diskon</label>
+            <div class="discount-mode-toggle" role="group" aria-label="Tipe diskon mobile">
+              <button type="button" class="disc-mode-btn is-active" data-disc-mode="nominal">Rp</button>
+              <button type="button" class="disc-mode-btn" data-disc-mode="percent">%</button>
+            </div>
+          </div>
+          <input id="mobile-discount-input" type="number" min="0" step="500" value="0" class="number-input tabular-nums" aria-label="Nilai diskon">
+        </div>
+
+        <!-- Totals -->
+        <div class="totals-box">
+          <div class="total-line">
+            <span class="total-label">Subtotal</span>
+            <span id="mobile-subtotal-val" class="total-value tabular-nums">Rp 0</span>
+          </div>
+          <div id="mobile-promo-savings-row" class="total-line" hidden>
+            <span class="total-label">Hemat Promo Menu</span>
+            <span id="mobile-promo-savings-val" class="total-value is-discount tabular-nums">-Rp 0</span>
+          </div>
+          <div class="total-line">
+            <span class="total-label">Diskon / Voucher</span>
+            <span id="mobile-discount-val" class="total-value is-discount tabular-nums">-Rp 0</span>
+          </div>
+          <div class="total-line is-grand">
+            <span class="grand-label">Total Tagihan</span>
+            <span id="mobile-total-val" class="grand-value tabular-nums">Rp 0</span>
+          </div>
+        </div>
+
+        <!-- Payment Method -->
+        <div class="payment-method-block">
+          <span class="field-label">Metode Pembayaran</span>
+          <div class="method-grid" role="radiogroup" aria-label="Metode Pembayaran Mobile">
+            <button type="button" class="pay-method-btn is-active" data-method="Tunai">
+              <span class="material-symbols-outlined" aria-hidden="true">payments</span>
+              <span>Tunai</span>
+            </button>
+            <button type="button" class="pay-method-btn" data-method="QRIS">
+              <span class="material-symbols-outlined" aria-hidden="true">qr_code_2</span>
+              <span>QRIS</span>
+            </button>
+            <button type="button" class="pay-method-btn" data-method="Transfer">
+              <span class="material-symbols-outlined" aria-hidden="true">account_balance</span>
+              <span>Transfer</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Cash Section -->
+        <div id="mobile-cash-section" class="cash-section">
+          <div class="cash-input-row">
+            <label for="mobile-cash-input" class="field-label-muted">Uang Diterima</label>
+            <input id="mobile-cash-input" type="number" min="0" step="1000" value="0" class="number-input tabular-nums">
+          </div>
+          <div class="quick-cash-grid">
+            <button type="button" class="quick-cash-btn is-exact" data-quick-cash="exact">Uang Pas</button>
+            <button type="button" class="quick-cash-btn tabular-nums" data-quick-cash="50000">50 rb</button>
+            <button type="button" class="quick-cash-btn tabular-nums" data-quick-cash="100000">100 rb</button>
+            <button type="button" class="quick-cash-btn tabular-nums" data-quick-cash="150000">150 rb</button>
+          </div>
+          <div class="change-row">
+            <span class="total-label">Kembalian</span>
+            <span id="mobile-change-val" class="change-value tabular-nums">Rp 0</span>
+          </div>
+        </div>
+
+        <!-- QRIS Display Box Mobile -->
+        <div id="mobile-qris-section" class="digital-pay-box" hidden>
+          <div id="mobile-qris-preview" class="qris-mini-preview"></div>
+          <div class="digital-pay-actions">
+            <span class="field-label-muted">Tunjukkan QRIS ke pelanggan</span>
+            <button type="button" id="mobile-zoom-qris-btn" class="btn-outline-pill">
+              <span class="material-symbols-outlined" aria-hidden="true">zoom_in</span>
+              <span>Perbesar QRIS</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Transfer Bank Info Box Mobile -->
+        <div id="mobile-transfer-section" class="digital-pay-box" hidden>
+          <div id="mobile-transfer-info" class="transfer-info-body"></div>
+        </div>
+      </div>
+
+      <footer class="drawer-footer">
+        <button id="mobile-pay-btn" type="button" class="btn-pay-primary" disabled>
+          <span class="material-symbols-outlined btn-pay-icon" aria-hidden="true">receipt_long</span>
+          <span id="mobile-pay-label" class="tabular-nums">Keranjang Kosong</span>
+        </button>
+      </footer>
+    </div>
+  </dialog>
+
+  <!-- Struk Pembayaran Modal (Adaptif: Otomatis / 58mm / 80mm / B5 / A5 / A4 / Letter) -->
+  <dialog id="receipt-modal" class="modal-dialog modal-dialog-receipt" aria-labelledby="receipt-modal-title" aria-describedby="receipt-modal-desc">
+    <div class="modal-card">
+      <header class="modal-header">
+        <div>
+          <h2 id="receipt-modal-title" class="modal-title">Struk Pembayaran (Otomatis)</h2>
+          <p id="receipt-modal-desc" class="modal-subtitle tabular-nums">Transaksi tersimpan</p>
+        </div>
+        <button type="button" id="close-receipt-btn" class="icon-close-btn" aria-label="Tutup modal struk">
+          <span class="material-symbols-outlined" aria-hidden="true">close</span>
+        </button>
+      </header>
+
+      <div class="receipt-paper-toolbar">
+        <label for="receipt-paper-size-select" class="field-label-muted">Kertas Cetak:</label>
+        <select id="receipt-paper-size-select" class="paper-select-sm">
+          <option value="auto" selected>Otomatis (Ikuti Printer)</option>
+          <option value="58mm">Thermal 58mm</option>
+          <option value="80mm">Thermal 80mm</option>
+          <option value="B5">Kertas B5</option>
+          <option value="A5">Kertas A5</option>
+          <option value="A4">Kertas A4</option>
+          <option value="letter">Kertas Letter</option>
+          <option value="legal">Kertas F4 / Legal</option>
+        </select>
+      </div>
+
+      <div class="receipt-preview-stage">
+        <div id="receipt-paper" class="receipt-paper tabular-nums"></div>
+      </div>
+      </div>
+
+      <footer class="modal-footer">
+        <button type="button" id="whatsapp-receipt-btn" class="btn-whatsapp-pill">
+          <span class="material-symbols-outlined" aria-hidden="true">chat</span>
+          <span>WhatsApp</span>
+        </button>
+        <button type="button" id="print-receipt-btn" class="btn-primary-pill">
+          <span class="material-symbols-outlined" aria-hidden="true">print</span>
+          <span>Cetak Struk</span>
+        </button>
+      </footer>
+    </div>
+  </dialog>
+
+  <!-- Modal Tambah / Edit Produk & Foto Menu -->
+  <dialog id="product-modal" class="modal-dialog modal-dialog-wide" aria-labelledby="product-modal-title">
+    <div class="modal-card">
+      <header class="modal-header">
+        <div>
+          <h2 id="product-modal-title" class="modal-title">Tambah Menu</h2>
+          <p class="modal-subtitle">Unggah foto dari galeri atau tempel URL gambar menu</p>
+        </div>
+        <button type="button" id="close-product-modal-btn" class="icon-close-btn" aria-label="Tutup modal produk">
+          <span class="material-symbols-outlined" aria-hidden="true">close</span>
+        </button>
+      </header>
+
+      <form id="product-form" class="product-modal-body">
+        <div class="photo-upload-box">
+          <div id="prod-photo-preview" class="photo-preview-box">
+            <span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>
+          </div>
+          <div class="photo-upload-controls">
+            <div class="photo-btn-row">
+              <label for="prod-image-file" class="btn-outline-pill" style="cursor:pointer;">
+                <span class="material-symbols-outlined" aria-hidden="true">upload</span>
+                <span>Pilih Foto</span>
+              </label>
+              <input id="prod-image-file" type="file" accept="image/*" hidden>
+              <button type="button" id="prod-clear-photo-btn" class="btn-text-danger">Hapus Foto</button>
+            </div>
+            <input id="prod-image-url" type="text" placeholder="Atau tempel URL / path lokal (mis. images/produk.jpg)" class="text-input">
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="prod-id-input" class="field-label">ID / SKU Produk</label>
+            <input id="prod-id-input" type="text" required placeholder="Mis. PRD-01 atau scan barcode" class="text-input">
+          </div>
+          <div class="form-group">
+            <label for="prod-cat-input" class="field-label">Kategori</label>
+            <input id="prod-cat-input" type="text" required placeholder="Mis. Umum, Minuman, Percetakan" list="prod-cat-suggestions" class="text-input">
+            <datalist id="prod-cat-suggestions">
+              <option value="Umum"></option>
+              <option value="Kopi"></option>
+              <option value="Minuman"></option>
+              <option value="Makanan"></option>
+              <option value="Percetakan"></option>
+              <option value="Jasa"></option>
+              <option value="ATK"></option>
+              <option value="Snack"></option>
+            </datalist>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="prod-name-input" class="field-label">Nama Produk / Layanan</label>
+          <input id="prod-name-input" type="text" required placeholder="Mis. Kopi Susu Aren / Cetak Banner / Print A4" class="text-input">
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="prod-cost-input" class="field-label">Harga Modal (Rp)</label>
+            <input id="prod-cost-input" type="number" min="0" step="500" value="0" class="text-input tabular-nums">
+          </div>
+          <div class="form-group">
+            <label for="prod-price-input" class="field-label">Harga Normal (Rp)</label>
+            <input id="prod-price-input" type="number" min="0" step="500" required value="0" class="text-input tabular-nums">
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="prod-promo-price-input" class="field-label">Harga Diskon / Promo (Rp)</label>
+            <input id="prod-promo-price-input" type="number" min="0" step="500" value="0" placeholder="0 = tidak ada promo" class="text-input tabular-nums">
+          </div>
+          <div class="form-group">
+            <label for="prod-promo-exp-input" class="field-label">Promo Berlaku s/d (EXP)</label>
+            <input id="prod-promo-exp-input" type="date" class="text-input tabular-nums">
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="prod-stock-input" class="field-label">Stok</label>
+            <input id="prod-stock-input" type="number" min="0" step="1" required value="0" class="text-input tabular-nums">
+          </div>
+          <div class="form-group">
+            <label for="prod-status-input" class="field-label">Status</label>
+            <select id="prod-status-input" class="text-input">
+              <option value="Aktif">Aktif</option>
+              <option value="Nonaktif">Nonaktif</option>
+            </select>
+          </div>
+        </div>
+
+        <label class="drawer-check-label">
+          <input id="prod-voucher-check" type="checkbox">
+          <span>Produk ini berhadiah Voucher di Resi (tampilkan foto produk pada voucher)</span>
+        </label>
+
+        <footer class="modal-footer modal-footer-inline">
+          <button type="button" id="cancel-product-btn" class="btn-outline-pill">Batal</button>
+          <button type="submit" id="save-product-btn" class="btn-primary-pill">
+            <span class="material-symbols-outlined btn-save-prod-icon" aria-hidden="true">save</span>
+            <span id="save-product-label">Simpan Menu</span>
+          </button>
+        </footer>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Modal Perbesar QRIS untuk Scan Pelanggan -->
+  <dialog id="qris-zoom-modal" class="modal-dialog" aria-labelledby="qris-zoom-title">
+    <div class="modal-card">
+      <header class="modal-header">
+        <div>
+          <h2 id="qris-zoom-title" class="modal-title">Scan Pembayaran QRIS</h2>
+          <p id="qris-zoom-store" class="modal-subtitle">Toko</p>
+        </div>
+        <button type="button" id="close-qris-zoom-btn" class="icon-close-btn" aria-label="Tutup QRIS">
+          <span class="material-symbols-outlined" aria-hidden="true">close</span>
+        </button>
+      </header>
+      <div class="qr-preview-stage" style="border:none;border-radius:0;">
+        <div id="qris-zoom-box" class="qris-zoom-box"></div>
+        <p id="qris-zoom-amount" class="grand-value tabular-nums" style="margin:6px 0 0;">Rp 0</p>
+        <p class="field-hint">Minta pelanggan scan barcode QRIS di atas lalu tekan Bayar jika sudah berhasil.</p>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Modal Scan Barcode via Kamera -->
+  <dialog id="camera-scan-modal" class="modal-dialog" aria-labelledby="camera-scan-title">
+    <div class="modal-card">
+      <header class="modal-header">
+        <div>
+          <h2 id="camera-scan-title" class="modal-title">Scan Barcode Kamera</h2>
+          <p class="modal-subtitle">Arahkan barcode produk ke kamera</p>
+        </div>
+        <button type="button" id="close-camera-modal-btn" class="icon-close-btn" aria-label="Tutup kamera">
+          <span class="material-symbols-outlined" aria-hidden="true">close</span>
+        </button>
+      </header>
+      <div class="camera-stage">
+        <video id="camera-preview-video" class="camera-video" playsinline muted autoplay></video>
+        <p id="camera-scan-status" class="camera-status">Menyalakan kamera...</p>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- PIN Login Modal / Gate -->
+  <div id="pin-login-overlay" class="login-overlay" role="dialog" aria-modal="true" aria-labelledby="login-title" hidden>
+    <div class="login-card">
+      <div class="login-brand">
+        <span id="login-brand-icon" class="brand-icon brand-icon-lg" aria-hidden="true">
+          <span class="material-symbols-outlined">point_of_sale</span>
+        </span>
+        <div>
+          <h1 id="login-title" class="login-heading">Masuk Admin Kasir</h1>
+          <p id="login-store-subtitle" class="login-store-sub">Akses khusus Admin Kasir</p>
+        </div>
+      </div>
+
+      <div id="login-connection-pill" class="login-conn-pill">
+        <span class="material-symbols-outlined" aria-hidden="true">cloud_done</span>
+        <span id="login-conn-text">Menunggu koneksi...</span>
+      </div>
+
+      <form id="pin-login-form" class="login-form">
+        <div class="form-group">
+          <label for="login-cashier-name" class="field-label">Nama Kasir</label>
+          <input id="login-cashier-name" type="text" required placeholder="Mis. Rina" value="Rina" class="text-input">
+        </div>
+
+        <div class="form-group">
+          <div class="pin-label-row">
+            <label for="login-pin-input" class="field-label">PIN Kasir</label>
+            <span id="login-pin-hint" class="pin-hint tabular-nums"></span>
+          </div>
+          <input id="login-pin-input" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" required placeholder="Masukkan PIN kasir" class="text-input pin-input tabular-nums">
+        </div>
+
+        <!-- Keypad Cepat untuk Layar Sentuh -->
+        <div class="pin-keypad" aria-label="Keypad PIN">
+          <button type="button" class="pin-key" data-key="1">1</button>
+          <button type="button" class="pin-key" data-key="2">2</button>
+          <button type="button" class="pin-key" data-key="3">3</button>
+          <button type="button" class="pin-key" data-key="4">4</button>
+          <button type="button" class="pin-key" data-key="5">5</button>
+          <button type="button" class="pin-key" data-key="6">6</button>
+          <button type="button" class="pin-key" data-key="7">7</button>
+          <button type="button" class="pin-key" data-key="8">8</button>
+          <button type="button" class="pin-key" data-key="9">9</button>
+          <button type="button" class="pin-key is-action" data-key="clear">C</button>
+          <button type="button" class="pin-key" data-key="0">0</button>
+          <button type="button" class="pin-key is-action" data-key="backspace" aria-label="Hapus digit">
+            <span class="material-symbols-outlined" aria-hidden="true">backspace</span>
+          </button>
+        </div>
+
+        <p id="login-error-msg" class="login-error" role="alert" hidden></p>
+
+        <button type="submit" id="login-submit-btn" class="btn-pay-primary">
+          <span class="material-symbols-outlined" aria-hidden="true">lock_open</span>
+          <span>Buka Kasir</span>
+        </button>
+      </form>
+
+      <details class="login-gas-details">
+        <summary>Konfigurasi Endpoint Google Apps Script</summary>
+        <div class="login-gas-body">
+          <label for="login-gas-url" class="field-label-muted">URL Web App Apps Script (<code>/exec</code>)</label>
+          <input id="login-gas-url" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="text-input">
+          <div class="login-gas-actions">
+            <button type="button" id="login-fetch-gas-btn" class="btn-outline-pill">Muat Data Sheets</button>
+            <button type="button" id="login-use-demo-btn" class="btn-text-emerald">Pakai Mode Demo</button>
+          </div>
+        </div>
+      </details>
+    </div>
+  </div>
+
+  <!-- Dedicated 58mm Print Area (Only visible during @media print) -->
+  <div id="print-receipt-sheet" class="print-receipt-sheet" aria-hidden="true"></div>
+
+  <!-- Customer Self-Order Shell (Active when ?mode=order is present on HP/Tablet) -->
+  <div id="customer-order-shell" class="cust-shell" hidden>
+    <header class="cust-header">
+      <div class="cust-header-top">
+        <div class="brand-lockup">
+          <span id="cust-brand-icon" class="brand-icon brand-icon-sm" aria-hidden="true">
+            <span class="material-symbols-outlined">storefront</span>
+          </span>
+          <div>
+            <h1 id="cust-store-name" class="brand-title">Toko</h1>
+            <p id="cust-store-address" class="cust-subtitle">Pesan produk atau layanan dari HP/Tablet</p>
+          </div>
+        </div>
+
+        <div id="cust-menu-banner" class="cust-title-center anim-float">
+          <div class="cust-title-track">
+            <h2 id="cust-menu-title" class="cust-menu-title">Selamat Datang! Pilih Menu Favorit Anda</h2>
+          </div>
+          <p id="cust-menu-subtitle" class="cust-menu-subtitle">Promo Spesial Hari Ini • Pesan Cepat &amp; Praktis</p>
+        </div>
+
+        <span id="cust-table-badge" class="cust-table-badge tabular-nums">Order-01</span>
+      </div>
+
+      <label class="search-field search-field-sm">
+        <span class="sr-only">Cari produk atau layanan</span>
+        <span class="material-symbols-outlined search-icon" aria-hidden="true">search</span>
+        <input id="cust-search-input" type="search" placeholder="Cari produk, menu, atau layanan..." autocomplete="off">
+      </label>
+
+      <div id="cust-category-chips" class="category-chips-scroll" role="tablist" aria-label="Kategori Produk"></div>
+    </header>
+
+    <main class="cust-main">
+      <div id="cust-product-grid" class="product-grid"></div>
+    </main>
+
+    <div class="cust-floating-wrap">
+      <button type="button" id="cust-floating-btn" class="mobile-floating-bar" disabled>
+        <div class="floating-bar-left">
+          <span class="floating-bag-badge" aria-hidden="true">
+            <span class="material-symbols-outlined">shopping_bag</span>
+          </span>
+          <div class="floating-bar-text">
+            <span id="cust-float-count" class="floating-count tabular-nums">Belum ada item dipilih</span>
+            <span id="cust-float-total" class="floating-total tabular-nums">Rp 0</span>
+          </div>
+        </div>
+        <span class="floating-cta">
+          <span id="cust-float-cta-label">Checkout</span>
+          <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+        </span>
+      </button>
+    </div>
+
+    <dialog id="cust-order-drawer" class="drawer-dialog" aria-labelledby="cust-drawer-title">
+      <div class="drawer-sheet">
+        <header class="drawer-header">
+          <div class="cart-title-group">
+            <h2 id="cust-drawer-title" class="cart-title">Checkout Pesanan</h2>
+            <span id="cust-drawer-count" class="count-badge tabular-nums">0 item</span>
+          </div>
+          <button type="button" id="cust-close-drawer-btn" class="icon-close-btn" aria-label="Tutup">
+            <span class="material-symbols-outlined" aria-hidden="true">close</span>
+          </button>
+        </header>
+
+        <form id="cust-order-form" class="drawer-body">
+          <div id="cust-cart-items" class="cart-items-list"></div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="cust-name-input" class="field-label">Nama Pemesan</label>
+              <input id="cust-name-input" type="text" required placeholder="Mis. Budi" class="text-input">
+            </div>
+            <div id="cust-table-field-wrap" class="form-group">
+              <label for="cust-table-input" class="field-label">Meja / Loket / Referensi</label>
+              <input id="cust-table-input" type="text" required value="Order-01" placeholder="Mis. Meja-01, Antrean-05" class="text-input">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="cust-note-input" class="field-label">Catatan / Keterangan (Opsional)</label>
+            <input id="cust-note-input" type="text" placeholder="Mis. Kertas A4 80gr, bungkus terpisah, less sugar..." class="text-input">
+          </div>
+
+          <div class="totals-box">
+            <div class="total-line is-grand" style="border-top:none;padding-top:0;margin-top:0;">
+              <span class="grand-label">Total Pesanan</span>
+              <span id="cust-drawer-total" class="grand-value tabular-nums">Rp 0</span>
+            </div>
+          </div>
+
+          <p class="cust-cancel-hint">
+            <span class="material-symbols-outlined" aria-hidden="true">info</span>
+            <span>Jika tidak jadi memesan, tekan tombol <strong>Cancel</strong> untuk membatalkan dan mengosongkan seluruh pilihan menu.</span>
+          </p>
+
+          <div class="cust-drawer-actions">
+            <button type="button" id="cust-cancel-order-btn" class="btn-danger-outline-pill cust-cancel-btn">
+              <span class="material-symbols-outlined" aria-hidden="true">cancel</span>
+              <span>Cancel</span>
+            </button>
+            <button type="submit" id="cust-submit-btn" class="btn-pay-primary" disabled>
+              <span class="material-symbols-outlined btn-cust-icon" aria-hidden="true">send</span>
+              <span id="cust-submit-label">Kirim Pesanan ke Kasir</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </dialog>
+
+    <dialog id="cust-success-modal" class="modal-dialog" aria-labelledby="cust-success-title">
+      <div class="modal-card">
+        <div class="cust-success-body">
+          <span class="cust-success-icon" aria-hidden="true">
+            <span class="material-symbols-outlined">check_circle</span>
+          </span>
+          <h2 id="cust-success-title" class="modal-title">Pesanan Terkirim ke Kasir!</h2>
+          <p id="cust-success-desc" class="cust-success-desc tabular-nums">Nomor Pesanan: #ORD-...</p>
+          <div id="cust-success-summary" class="barcode-test-result" style="width:100%;text-align:left;"></div>
+          <div id="cust-payment-info-box" class="cust-payment-info-box" hidden></div>
+          <button type="button" id="cust-order-again-btn" class="btn-primary-pill" style="width:100%;">
+            <span>Pesan Menu Lainnya</span>
+          </button>
+        </div>
+      </div>
+    </dialog>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
