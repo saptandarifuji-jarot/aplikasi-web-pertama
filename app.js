@@ -12,9 +12,11 @@
   // Opsional: isi URL Web App Google Apps Script (.../exec) di sini jika ingin semua perangkat langsung terhubung otomatis tanpa mengisi ulang di Pengaturan.
   const DEFAULT_GAS_URL = '';
 
+  // Token PIN sesi disimpan HANYA di memori runtime (RAM), tidak pernah di localStorage.
+  let activeAuthPin = '';
+
   const STORAGE_KEYS = {
     GAS_URL: 'pos_sheet_gas_url',
-    SESSION: 'pos_sheet_session',
     DEMO_STORE: 'pos_sheet_demo_store',
     DEMO_PRODUCTS: 'pos_sheet_demo_products',
     DEMO_ONLINE_ORDERS: 'pos_sheet_demo_online_orders',
@@ -38,7 +40,6 @@
     nama_toko: 'Kopi Nusantara',
     alamat: 'Jl. Sudirman No. 18',
     telepon: '0812-3456-7890',
-    pin_kasir: '1234',
     store_logo: '',
     store_name_anim: 'store_shimmer',
     store_name_size: 20,
@@ -349,113 +350,175 @@
     }
   }
 
-  function loadSession() {
+  function purgeLegacyLocalCredentials() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEYS.SESSION);
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
-    }
-  }
-
-  function saveSession(sessionObj) {
-    state.session = sessionObj;
-    try {
-      localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify(sessionObj));
+      localStorage.removeItem('pos_sheet_session');
+      const rawDemo = localStorage.getItem(STORAGE_KEYS.DEMO_STORE);
+      if (rawDemo) {
+        const parsed = JSON.parse(rawDemo);
+        if (parsed && typeof parsed === 'object' && 'pin_kasir' in parsed) {
+          delete parsed.pin_kasir;
+          localStorage.setItem(STORAGE_KEYS.DEMO_STORE, JSON.stringify(parsed));
+        }
+      }
     } catch {
       // Ignore storage errors
     }
   }
 
-  function clearSession() {
-    state.session = null;
-    try {
-      localStorage.removeItem(STORAGE_KEYS.SESSION);
-    } catch {
-      // Ignore
+  function loadSession() {
+    return state.session;
+  }
+
+  function saveSession(sessionObj, pinStr = null) {
+    if (pinStr !== null) {
+      activeAuthPin = String(pinStr || '').trim();
     }
+    state.session = {
+      kasir: String(sessionObj?.kasir || 'Kasir').trim(),
+      gasUrl: state.gasUrl,
+      loggedInAt: sessionObj?.loggedInAt || new Date().toISOString(),
+    };
+  }
+
+  function clearSession() {
+    activeAuthPin = '';
+    state.session = null;
+    state.products = [];
+    state.onlineOrders = [];
+    state.vouchers = [];
+    state.cart = {};
+    state.appliedVoucher = null;
+    purgeLegacyLocalCredentials();
   }
 
   // ========================================================================
   // Google Apps Script API Sync (doGet & doPost)
   // ========================================================================
 
-  async function fetchInitialData({ silent = false } = {}) {
+  function applyAuthenticatedPayload(data) {
+    state.mode = 'live';
+    state.syncStatus = 'ready';
+    state.lastSyncTime = formatClock();
+
+    const s = data.store || {};
+    state.store = {
+      nama_toko: String(s.nama_toko || 'Toko').trim(),
+      alamat: String(s.alamat || '').trim(),
+      telepon: String(s.telepon || '').trim(),
+      store_logo: String(s.store_logo || '').trim(),
+      store_name_anim: String(s.store_name_anim || 'store_shimmer').trim(),
+      store_name_size: clampInt(s.store_name_size, 15, 32, 20),
+      menu_title: String(s.menu_title || 'Selamat Datang! Pilih Menu Favorit Anda').trim(),
+      menu_subtitle: String(s.menu_subtitle || '').trim(),
+      menu_title_anim: String(s.menu_title_anim || 'float').trim(),
+      menu_title_size: clampInt(s.menu_title_size, 15, 36, 22),
+      menu_subtitle_size: clampInt(s.menu_subtitle_size, 11, 20, 13),
+      menu_product_size: clampInt(s.menu_product_size, 13, 24, 16),
+      qris_image: String(s.qris_image || '').trim(),
+      bank_name: String(s.bank_name || '').trim(),
+      bank_account: String(s.bank_account || '').trim(),
+      bank_holder: String(s.bank_holder || '').trim(),
+      bank_extra: String(s.bank_extra || '').trim(),
+      voucher_enabled: Boolean(s.voucher_enabled),
+      voucher_type: String(s.voucher_type || 'nominal').trim(),
+      voucher_value: Number(s.voucher_value || 0),
+      voucher_min_spend: Number(s.voucher_min_spend || 0),
+      voucher_exp_mode: String(s.voucher_exp_mode || 'days').trim(),
+      voucher_exp_days: Math.max(1, Number(s.voucher_exp_days || 7)),
+      voucher_exp_date: String(s.voucher_exp_date || '').trim(),
+      voucher_product_id: String(s.voucher_product_id || '').trim(),
+      voucher_note: String(s.voucher_note || '').trim(),
+    };
+
+    const incomingProducts = Array.isArray(data.products) ? data.products : [];
+    state.products = incomingProducts.map((p) => ({
+      id: String(p.id || '').trim(),
+      nama: String(p.nama || '').trim(),
+      kategori: String(p.kategori || 'Umum').trim(),
+      harga_modal: Number(p.harga_modal || 0),
+      harga: Number(p.harga || 0),
+      stok: Math.max(0, Number(p.stok || 0)),
+      gambar: String(p.gambar || '').trim(),
+      harga_promo: Math.max(0, Number(p.harga_promo || 0)),
+      promo_exp: String(p.promo_exp || '').trim(),
+      voucher_aktif: Boolean(p.voucher_aktif),
+    }));
+
+    state.vouchers = Array.isArray(data.vouchers) ? data.vouchers : [];
+
+    reconcileCartWithStock();
+    loadStoredTransactions();
+    if (Array.isArray(data.online_orders)) {
+      applyIncomingOnlineOrders(data.online_orders, { triggerRing: state.hasInitializedOrders });
+    }
+  }
+
+  async function fetchPublicStoreInfo() {
     if (!state.gasUrl) {
-      loadDemoModeData();
-      return true;
+      state.syncStatus = 'error';
+      updateLoginModalInfo();
+      return false;
+    }
+
+    try {
+      const res = await fetch(buildGasGetUrl(state.gasUrl, 'getPublicStoreInfo'), {
+        method: 'GET',
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (data && data.status === 'success' && data.store) {
+        const s = data.store;
+        state.mode = 'live';
+        state.syncStatus = 'ready';
+        state.store = {
+          ...state.store,
+          nama_toko: String(s.nama_toko || state.store.nama_toko || 'Toko').trim(),
+          store_logo: String(s.store_logo || '').trim(),
+          store_name_anim: String(s.store_name_anim || 'store_shimmer').trim(),
+          store_name_size: clampInt(s.store_name_size, 15, 32, 20),
+        };
+        updateLoginModalInfo();
+        return true;
+      }
+      throw new Error((data && data.message) || 'Endpoint tidak merespon.');
+    } catch {
+      state.syncStatus = 'error';
+      updateLoginModalInfo();
+      return false;
+    }
+  }
+
+  async function fetchInitialData({ silent = false } = {}) {
+    if (!state.gasUrl || !activeAuthPin) {
+      clearSession();
+      openLoginModal();
+      return false;
     }
 
     setSyncingUI(true);
     try {
-      const res = await fetch(buildGasGetUrl(state.gasUrl, 'getInitialData'), {
-        method: 'GET',
+      const res = await fetch(state.gasUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'loginCashier',
+          kasir: (state.session && state.session.kasir) || '',
+          pin: activeAuthPin,
+        }),
       });
       if (!res.ok) {
         throw new Error(`HTTP ${res.status}`);
       }
       const data = await res.json();
       if (!data || data.status !== 'success') {
-        throw new Error((data && data.message) || 'Respon getInitialData tidak valid.');
+        clearSession();
+        openLoginModal();
+        showLoginError((data && data.message) || 'Sesi ditolak Google Sheets. Silakan login ulang.');
+        return false;
       }
 
-      state.mode = 'live';
-      state.syncStatus = 'ready';
-      state.lastSyncTime = formatClock();
-
-      const s = data.store || {};
-      state.store = {
-        nama_toko: String(s.nama_toko || 'Toko').trim(),
-        alamat: String(s.alamat || '').trim(),
-        telepon: String(s.telepon || '').trim(),
-        pin_kasir: String(s.pin_kasir == null ? '' : s.pin_kasir).trim(),
-        store_logo: String(s.store_logo || '').trim(),
-        store_name_anim: String(s.store_name_anim || 'store_shimmer').trim(),
-        store_name_size: clampInt(s.store_name_size, 15, 32, 20),
-        menu_title: String(s.menu_title || 'Selamat Datang! Pilih Menu Favorit Anda').trim(),
-        menu_subtitle: String(s.menu_subtitle || '').trim(),
-        menu_title_anim: String(s.menu_title_anim || 'float').trim(),
-        menu_title_size: clampInt(s.menu_title_size, 15, 36, 22),
-        menu_subtitle_size: clampInt(s.menu_subtitle_size, 11, 20, 13),
-        menu_product_size: clampInt(s.menu_product_size, 13, 24, 16),
-        qris_image: String(s.qris_image || '').trim(),
-        bank_name: String(s.bank_name || '').trim(),
-        bank_account: String(s.bank_account || '').trim(),
-        bank_holder: String(s.bank_holder || '').trim(),
-        bank_extra: String(s.bank_extra || '').trim(),
-        voucher_enabled: Boolean(s.voucher_enabled),
-        voucher_type: String(s.voucher_type || 'nominal').trim(),
-        voucher_value: Number(s.voucher_value || 0),
-        voucher_min_spend: Number(s.voucher_min_spend || 0),
-        voucher_exp_mode: String(s.voucher_exp_mode || 'days').trim(),
-        voucher_exp_days: Math.max(1, Number(s.voucher_exp_days || 7)),
-        voucher_exp_date: String(s.voucher_exp_date || '').trim(),
-        voucher_product_id: String(s.voucher_product_id || '').trim(),
-        voucher_note: String(s.voucher_note || '').trim(),
-      };
-
-      const incomingProducts = Array.isArray(data.products) ? data.products : [];
-      state.products = incomingProducts.map((p) => ({
-        id: String(p.id || '').trim(),
-        nama: String(p.nama || '').trim(),
-        kategori: String(p.kategori || 'Umum').trim(),
-        harga_modal: Number(p.harga_modal || 0),
-        harga: Number(p.harga || 0),
-        stok: Math.max(0, Number(p.stok || 0)),
-        gambar: String(p.gambar || '').trim(),
-        harga_promo: Math.max(0, Number(p.harga_promo || 0)),
-        promo_exp: String(p.promo_exp || '').trim(),
-        voucher_aktif: Boolean(p.voucher_aktif),
-      }));
-
-      state.vouchers = Array.isArray(data.vouchers) ? data.vouchers : [];
-
-      // Clamp cart quantities to updated stock
-      reconcileCartWithStock();
-      loadStoredTransactions();
-      if (Array.isArray(data.online_orders)) {
-        applyIncomingOnlineOrders(data.online_orders, { triggerRing: state.hasInitializedOrders });
-      }
+      applyAuthenticatedPayload(data);
 
       if (!silent) {
         showToast('Data produk & pengaturan berhasil disinkronkan.', 'success');
@@ -466,12 +529,13 @@
       if (!silent) {
         showToast(`Gagal memuat Google Sheets: ${err.message}`, 'error');
       }
-      // If we had no products loaded yet, keep UI functional or show empty state
       return false;
     } finally {
       setSyncingUI(false);
-      renderHeaderAndSettings();
-      renderAllViews();
+      if (state.session && activeAuthPin) {
+        renderHeaderAndSettings();
+        renderAllViews();
+      }
       updateLoginModalInfo();
     }
   }
@@ -492,6 +556,7 @@
       storedDemoProducts = null;
     }
     state.store = storedDemoStore ? { ...DEMO_STORE, ...storedDemoStore } : { ...DEMO_STORE };
+    delete state.store.pin_kasir;
     state.products = Array.isArray(storedDemoProducts) && storedDemoProducts.length > 0
       ? storedDemoProducts
       : DEMO_PRODUCTS.map((p) => ({ ...p }));
@@ -533,20 +598,12 @@
   // ========================================================================
 
   function evaluateSessionGate() {
-    const saved = loadSession();
-    const requiredPin = String(state.store.pin_kasir || '').trim();
-
-    if (saved && saved.kasir) {
-      const pinMatches = requiredPin === '' || String(saved.pin || '') === requiredPin;
-      if (pinMatches) {
-        state.session = saved;
-        hideLoginModal();
-        renderHeaderAndSettings();
-        return;
-      }
-      clearSession();
+    if (state.session && state.session.kasir && activeAuthPin) {
+      hideLoginModal();
+      renderHeaderAndSettings();
+      return;
     }
-
+    clearSession();
     openLoginModal();
   }
 
@@ -556,11 +613,12 @@
     const nameInput = document.getElementById('login-cashier-name');
     const pinInput = document.getElementById('login-pin-input');
     const gasInput = document.getElementById('login-gas-url');
+    const gasDetails = document.getElementById('login-gas-details');
     const errEl = document.getElementById('login-error-msg');
 
     if (appShell) appShell.hidden = true;
     if (gasInput) gasInput.value = state.gasUrl || '';
-    if (nameInput && !nameInput.value.trim()) nameInput.value = 'Rina';
+    if (gasDetails) gasDetails.open = !state.gasUrl;
     if (pinInput) pinInput.value = '';
     if (errEl) {
       errEl.hidden = true;
@@ -569,14 +627,17 @@
 
     updateLoginModalInfo();
     if (overlay) overlay.hidden = false;
-    setTimeout(() => pinInput && pinInput.focus(), 50);
+    setTimeout(() => {
+      if (nameInput && !nameInput.value.trim()) nameInput.focus();
+      else pinInput?.focus();
+    }, 50);
   }
 
   function hideLoginModal() {
     const overlay = document.getElementById('pin-login-overlay');
     const appShell = document.getElementById('app-shell');
     if (overlay) overlay.hidden = true;
-    if (appShell && !state.isCustomerMode && state.session) {
+    if (appShell && !state.isCustomerMode && state.session && activeAuthPin) {
       appShell.hidden = false;
     }
   }
@@ -594,68 +655,102 @@
 
     if (connPill && connText) {
       connPill.classList.remove('is-demo', 'is-error');
-      if (state.mode === 'live' && state.syncStatus === 'ready') {
-        connText.textContent = `Sheets Terhubung • ${state.products.length} produk`;
+      if (!state.gasUrl) {
+        connPill.classList.add('is-error');
+        connText.textContent = 'Masukkan URL Apps Script (/exec) terlebih dahulu';
       } else if (state.syncStatus === 'error') {
         connPill.classList.add('is-error');
         connText.textContent = 'Gagal terhubung ke GAS — cek URL';
       } else {
-        connPill.classList.add('is-demo');
-        connText.textContent = 'Mode Demo Aktif';
+        connText.textContent = 'Siap Verifikasi ke Google Sheets';
       }
     }
 
     if (pinHint) {
-      if (state.mode === 'demo' && String(state.store.pin_kasir || '') === '1234') {
-        pinHint.textContent = 'PIN awal: 1234';
-      } else if (!state.store.pin_kasir) {
-        pinHint.textContent = 'PIN belum diatur di Sheet';
-      } else {
-        pinHint.textContent = 'Terkunci PIN Admin';
-      }
+      pinHint.textContent = state.gasUrl ? 'Verifikasi Google Sheets' : 'URL /exec belum diatur';
     }
   }
 
-  function handlePinLoginSubmit(e) {
+  async function handlePinLoginSubmit(e) {
     e.preventDefault();
     const nameInput = document.getElementById('login-cashier-name');
     const pinInput = document.getElementById('login-pin-input');
+    const gasInput = document.getElementById('login-gas-url');
+    const submitBtn = document.getElementById('login-submit-btn');
+    const submitLabel = document.getElementById('login-submit-label');
     const errEl = document.getElementById('login-error-msg');
 
-    const kasir = (nameInput.value || '').trim();
-    const enteredPin = (pinInput.value || '').trim();
-    const expectedPin = String(state.store.pin_kasir || '').trim();
+    const kasir = (nameInput?.value || '').trim();
+    const enteredPin = (pinInput?.value || '').trim();
+    const typedUrl = (gasInput?.value || '').trim();
+    const targetUrl = typedUrl || state.gasUrl;
+
+    if (!isValidHttpUrl(targetUrl)) {
+      showLoginError('Hubungkan URL Web App Google Apps Script (/exec) yang valid terlebih dahulu.');
+      const gasDetails = document.getElementById('login-gas-details');
+      if (gasDetails) gasDetails.open = true;
+      gasInput?.focus();
+      return;
+    }
 
     if (!kasir) {
       showLoginError('Nama kasir wajib diisi.');
-      nameInput.focus();
+      nameInput?.focus();
       return;
     }
 
-    if (expectedPin && enteredPin !== expectedPin) {
-      showLoginError('PIN kasir tidak sesuai. Periksa tab Pengaturan di Google Sheets.');
-      pinInput.value = '';
-      pinInput.focus();
-      return;
-    }
-
-    if (!expectedPin && !enteredPin) {
+    if (!enteredPin) {
       showLoginError('Masukkan PIN kasir terlebih dahulu.');
-      pinInput.focus();
+      pinInput?.focus();
       return;
     }
 
-    errEl.hidden = true;
-    saveSession({
-      kasir,
-      pin: enteredPin,
-      gasUrl: state.gasUrl,
-      loggedInAt: new Date().toISOString(),
-    });
+    state.gasUrl = targetUrl;
+    localStorage.setItem(STORAGE_KEYS.GAS_URL, targetUrl);
 
-    hideLoginModal();
-    renderHeaderAndSettings();
-    showToast(`Selamat bertugas, ${kasir}!`, 'success');
+    if (errEl) {
+      errEl.hidden = true;
+      errEl.textContent = '';
+    }
+    if (submitBtn) submitBtn.disabled = true;
+    if (submitLabel) submitLabel.textContent = 'Memverifikasi ke Sheets...';
+
+    try {
+      const response = await fetch(state.gasUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'loginCashier',
+          kasir,
+          pin: enteredPin,
+        }),
+      });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const data = await response.json();
+      if (!data || data.status !== 'success') {
+        throw new Error((data && data.message) || 'Password / PIN salah atau tidak cocok dengan Google Sheets.');
+      }
+
+      saveSession({ kasir, loggedInAt: new Date().toISOString() }, enteredPin);
+      applyAuthenticatedPayload(data);
+      hideLoginModal();
+      renderHeaderAndSettings();
+      renderAllViews();
+      updateLoginModalInfo();
+      showToast(`Selamat bertugas, ${kasir}!`, 'success');
+    } catch (err) {
+      clearSession();
+      showLoginError(err.message || 'Password / PIN salah atau gagal terhubung ke Google Sheets.');
+      if (pinInput) {
+        pinInput.value = '';
+        pinInput.focus();
+      }
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+      if (submitLabel) submitLabel.textContent = 'Buka Kasir';
+    }
   }
 
   function showLoginError(msg) {
@@ -831,7 +926,7 @@
       try {
         const url = new URL(buildGasGetUrl(state.gasUrl, 'checkVoucher'));
         url.searchParams.set('code', code);
-        url.searchParams.set('pin', (state.session && state.session.pin) || state.store.pin_kasir || '');
+        url.searchParams.set('pin', activeAuthPin);
         const res = await fetch(url.toString(), { method: 'GET' });
         const data = await res.json();
         if (data && data.status === 'success' && data.voucher) {
@@ -1007,7 +1102,7 @@
 
     const payload = {
       action: 'createTransaction',
-      admin_pin: (state.session && state.session.pin) || state.store.pin_kasir || '',
+      admin_pin: activeAuthPin,
       kasir: kasirName,
       subtotal,
       diskon,
@@ -1453,9 +1548,9 @@
 
     const pinStatusEl = document.getElementById('setting-store-pin-status');
     if (pinStatusEl) {
-      pinStatusEl.textContent = state.store.pin_kasir
-        ? (state.mode === 'live' ? 'PIN Aktif (Sheet)' : 'PIN Aktif (Terkunci)')
-        : 'PIN Belum Diatur';
+      pinStatusEl.textContent = activeAuthPin
+        ? 'PIN Terverifikasi (Google Sheets)'
+        : 'Belum Terverifikasi';
     }
 
     const cashierSettingEl = document.getElementById('setting-active-cashier');
@@ -1497,7 +1592,7 @@
       if (state.mode === 'live' && state.gasUrl) {
         const payload = {
           action: 'updateSettings',
-          admin_pin: (state.session && state.session.pin) || state.store.pin_kasir || '',
+          admin_pin: activeAuthPin,
           nama_toko: namaToko,
           store_name_anim: storeNameAnim,
           store_name_size: String(storeNameSize),
@@ -1538,7 +1633,6 @@
           menu_title_size: clampInt(s.menu_title_size ?? menuTitleSize, 15, 36, 22),
           menu_subtitle_size: clampInt(s.menu_subtitle_size ?? menuSubtitleSize, 11, 20, 13),
           menu_product_size: clampInt(s.menu_product_size ?? menuProductSize, 13, 24, 16),
-          pin_kasir: String(s.pin_kasir != null ? s.pin_kasir : state.store.pin_kasir).trim(),
         };
         showToast('Profil toko, logo, font & animasi berhasil disimpan ke Sheets!', 'success');
       } else {
@@ -1593,10 +1687,9 @@
     const oldPin = (oldPinEl?.value || '').trim();
     const newPin = (newPinEl?.value || '').trim();
     const confirmPin = (confirmPinEl?.value || '').trim();
-    const currentExpected = String(state.store.pin_kasir || '').trim();
 
-    if (currentExpected && oldPin !== currentExpected) {
-      showToast('PIN saat ini tidak sesuai.', 'error');
+    if (!oldPin) {
+      showToast('Masukkan PIN saat ini.', 'warning');
       oldPinEl?.focus();
       return;
     }
@@ -1613,6 +1706,11 @@
       return;
     }
 
+    if (!state.gasUrl) {
+      showToast('Hubungkan URL Web App Google Apps Script terlebih dahulu.', 'error');
+      return;
+    }
+
     if (saveBtn) {
       saveBtn.disabled = true;
       saveBtn.classList.add('is-loading');
@@ -1621,36 +1719,23 @@
     if (saveLabel) saveLabel.textContent = 'Mengubah PIN...';
 
     try {
-      if (state.mode === 'live' && state.gasUrl) {
-        const response = await fetch(state.gasUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({
-            action: 'updateSettings',
-            current_pin: oldPin,
-            pin_kasir: newPin,
-          }),
-        });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const data = await response.json();
-        if (!data || data.status !== 'success') {
-          throw new Error((data && data.message) || 'Gagal mengubah PIN di Google Sheets.');
-        }
-        state.store.pin_kasir = String((data.store && data.store.pin_kasir) || newPin).trim();
-        showToast('PIN Admin Kasir berhasil diubah di Google Sheets!', 'success');
-      } else {
-        state.store.pin_kasir = newPin;
-        try {
-          localStorage.setItem(STORAGE_KEYS.DEMO_STORE, JSON.stringify(state.store));
-        } catch {
-          // Ignore
-        }
-        showToast('PIN Admin Kasir berhasil diubah (Mode Demo)!', 'success');
+      const response = await fetch(state.gasUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'updateSettings',
+          current_pin: oldPin,
+          pin_kasir: newPin,
+        }),
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      if (!data || data.status !== 'success') {
+        throw new Error((data && data.message) || 'Gagal mengubah PIN di Google Sheets.');
       }
+      activeAuthPin = newPin;
+      showToast('PIN Admin Kasir berhasil diubah di Google Sheets!', 'success');
 
-      if (state.session) {
-        saveSession({ ...state.session, pin: state.store.pin_kasir });
-      }
       if (oldPinEl) oldPinEl.value = '';
       if (newPinEl) newPinEl.value = '';
       if (confirmPinEl) confirmPinEl.value = '';
@@ -1822,7 +1907,7 @@
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({
             action: 'updateSettings',
-            admin_pin: (state.session && state.session.pin) || state.store.pin_kasir || '',
+            admin_pin: activeAuthPin,
             qris_image: qrisImg,
             bank_name: bankName,
             bank_account: bankAcc,
@@ -1929,7 +2014,7 @@
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({
             action: 'updateSettings',
-            admin_pin: (state.session && state.session.pin) || state.store.pin_kasir || '',
+            admin_pin: activeAuthPin,
             voucher_enabled: vEnabled ? '1' : '0',
             voucher_type: vType,
             voucher_value: String(vValue),
@@ -2589,7 +2674,7 @@
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({
             action: 'saveProduct',
-            admin_pin: (state.session && state.session.pin) || state.store.pin_kasir || '',
+            admin_pin: activeAuthPin,
             original_id: state.editingProductId || id,
             id_produk: id,
             nama_produk: nama,
@@ -3064,7 +3149,7 @@
       pinInput.focus();
     });
 
-    // Login modal GAS URL quick loader
+    // Login modal GAS URL quick saver
     document.getElementById('login-fetch-gas-btn')?.addEventListener('click', async () => {
       const input = document.getElementById('login-gas-url');
       const url = (input?.value || '').trim();
@@ -3074,14 +3159,14 @@
       }
       state.gasUrl = url;
       localStorage.setItem(STORAGE_KEYS.GAS_URL, url);
-      await fetchInitialData({ silent: false });
-    });
-
-    document.getElementById('login-use-demo-btn')?.addEventListener('click', () => {
-      state.gasUrl = '';
-      localStorage.removeItem(STORAGE_KEYS.GAS_URL);
-      loadDemoModeData();
-      showToast('Beralih ke Mode Demo (PIN: 1234).', 'info');
+      const ok = await fetchPublicStoreInfo();
+      if (ok) {
+        const errEl = document.getElementById('login-error-msg');
+        if (errEl) errEl.hidden = true;
+        showToast('URL Apps Script tersimpan. Masukkan Nama Kasir & PIN dari Sheet Pengaturan.', 'success');
+      } else {
+        showLoginError('URL tersimpan, namun gagal memeriksa endpoint Apps Script. Pastikan deployment aktif.');
+      }
     });
 
     // Settings GAS form
@@ -3090,16 +3175,8 @@
       const input = document.getElementById('gas-url-input');
       const url = (input?.value || '').trim();
 
-      if (!url) {
-        state.gasUrl = '';
-        localStorage.removeItem(STORAGE_KEYS.GAS_URL);
-        loadDemoModeData();
-        showToast('URL dikosongkan. Aplikasi beralih ke Mode Demo.', 'info');
-        return;
-      }
-
       if (!isValidHttpUrl(url)) {
-        showToast('URL Web App Apps Script tidak valid.', 'error');
+        showToast('URL Web App Apps Script wajib valid (https://...).', 'error');
         return;
       }
 
@@ -3109,13 +3186,6 @@
       if (ok) {
         evaluateSessionGate();
       }
-    });
-
-    document.getElementById('demo-mode-btn')?.addEventListener('click', () => {
-      state.gasUrl = '';
-      localStorage.removeItem(STORAGE_KEYS.GAS_URL);
-      loadDemoModeData();
-      showToast('Mode Demo diaktifkan (PIN: 1234).', 'info');
     });
 
     // Admin store profile settings, logo upload, voucher rules, & PIN change forms
@@ -3592,8 +3662,7 @@
 
     try {
       const url = new URL(buildGasGetUrl(state.gasUrl, 'getOnlineOrders'));
-      const pin = (state.session && state.session.pin) || state.store.pin_kasir || '';
-      if (pin) url.searchParams.set('pin', pin);
+      if (activeAuthPin) url.searchParams.set('pin', activeAuthPin);
       const res = await fetch(url.toString(), { method: 'GET' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
@@ -3617,7 +3686,7 @@
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({
             action: 'updateOnlineOrderStatus',
-            admin_pin: (state.session && state.session.pin) || state.store.pin_kasir || '',
+            admin_pin: activeAuthPin,
             id_pesanan: orderId,
             status: nextStatus,
           }),
@@ -5000,30 +5069,26 @@
       return;
     }
 
-    // MODE ADMIN KASIR: hapus shell pelanggan & pastikan app-shell terkunci sampai PIN terverifikasi
+    // MODE ADMIN KASIR: hapus shell pelanggan & pastikan app-shell terkunci sampai PIN terverifikasi ke Google Sheets
     document.getElementById('customer-order-shell')?.remove();
     document.getElementById('app-shell').hidden = true;
+    clearSession();
 
     bindEvents();
 
     if (state.gasUrl) {
-      const ok = await fetchInitialData({ silent: true });
-      if (!ok) {
-        state.products = [];
-        renderHeaderAndSettings();
-        renderAllViews();
-      }
+      await fetchPublicStoreInfo();
     } else {
-      loadDemoModeData();
+      state.syncStatus = 'error';
     }
 
     switchView('kasir');
     evaluateSessionGate();
 
-    // Poll online orders every 8s hanya setelah Admin Kasir login
+    // Poll online orders every 8s hanya setelah Admin Kasir login terverifikasi
     if (!state.orderPollTimerId) {
       state.orderPollTimerId = setInterval(() => {
-        if (state.mode === 'live' && state.gasUrl && state.session) {
+        if (state.mode === 'live' && state.gasUrl && state.session && activeAuthPin) {
           fetchOnlineOrders({ silent: true });
         }
       }, 8000);

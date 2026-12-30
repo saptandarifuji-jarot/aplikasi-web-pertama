@@ -480,17 +480,13 @@
               <div class="form-group">
                 <label for="gas-url-input" class="field-label">Web App URL (doGet &amp; doPost)</label>
                 <input id="gas-url-input" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="text-input">
-                <p class="field-hint">Kosongkan atau gunakan Mode Demo untuk mencoba tanpa Google Sheets. Endpoint dipanggil dengan <code>?action=getInitialData</code> dan POST <code>Content-Type: text/plain;charset=utf-8</code>.</p>
+                <p class="field-hint">Hubungkan ke Web App URL (<code>/exec</code>) dari <code>Code.gs</code>. Login dan seluruh perubahan data diverifikasi langsung ke Google Sheets.</p>
               </div>
 
               <div class="settings-btn-row">
                 <button type="submit" id="save-gas-btn" class="btn-primary-pill">
                   <span class="material-symbols-outlined" aria-hidden="true">save</span>
                   <span>Simpan &amp; Sinkronkan</span>
-                </button>
-                <button type="button" id="demo-mode-btn" class="btn-outline-pill">
-                  <span class="material-symbols-outlined" aria-hidden="true">science</span>
-                  <span>Gunakan Mode Demo</span>
                 </button>
               </div>
             </form>
@@ -1463,7 +1459,7 @@
       <form id="pin-login-form" class="login-form">
         <div class="form-group">
           <label for="login-cashier-name" class="field-label">Nama Kasir</label>
-          <input id="login-cashier-name" type="text" required placeholder="Mis. Rina" value="Rina" class="text-input">
+          <input id="login-cashier-name" type="text" required placeholder="Mis. Rina" class="text-input">
         </div>
 
         <div class="form-group">
@@ -1496,18 +1492,17 @@
 
         <button type="submit" id="login-submit-btn" class="btn-pay-primary">
           <span class="material-symbols-outlined" aria-hidden="true">lock_open</span>
-          <span>Buka Kasir</span>
+          <span id="login-submit-label">Buka Kasir</span>
         </button>
       </form>
 
-      <details class="login-gas-details">
+      <details id="login-gas-details" class="login-gas-details">
         <summary>Konfigurasi Endpoint Google Apps Script</summary>
         <div class="login-gas-body">
           <label for="login-gas-url" class="field-label-muted">URL Web App Apps Script (<code>/exec</code>)</label>
           <input id="login-gas-url" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="text-input">
           <div class="login-gas-actions">
-            <button type="button" id="login-fetch-gas-btn" class="btn-outline-pill">Muat Data Sheets</button>
-            <button type="button" id="login-use-demo-btn" class="btn-text-emerald">Pakai Mode Demo</button>
+            <button type="button" id="login-fetch-gas-btn" class="btn-outline-pill">Simpan URL Apps Script</button>
           </div>
         </div>
       </details>
